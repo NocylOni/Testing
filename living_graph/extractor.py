@@ -54,6 +54,10 @@ PATTERNS: List[Tuple[re.Pattern, str, bool, str, str, bool]] = [
      "reports_to", True, "person", "person", False),
     (re.compile(ENTITY + r"\s+is\s+an?\s+([a-z][a-z ]{1,30}?[a-z])\b"),
      "is_a", False, "entity", "concept", False),
+    # Identity assertions: handled specially by the engine (alias/merge),
+    # they never become edges.
+    (re.compile(ENTITY + r"\s+(?:is also known as|is the same as|aka|a\.k\.a\.)\s+" + ENTITY),
+     "same_as", False, "entity", "entity", False),
 ]
 
 # Predicates for which a subject can hold only ONE current value; a new value

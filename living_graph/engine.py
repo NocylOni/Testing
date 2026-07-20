@@ -88,6 +88,15 @@ class LivingGraph:
         return report
 
     def _apply_fact(self, episode: Episode, fact: Fact, report: IngestReport) -> None:
+        # Identity assertion: merge/alias the two names instead of writing an edge.
+        if fact.predicate == "same_as":
+            merged = self.merge_entities(fact.subject, fact.object, report)
+            report.notes.append(
+                f"identity: {fact.object!r} now resolves to node {merged.id}"
+                f" ({merged.label})"
+            )
+            return
+
         subject = self.store.upsert_node(fact.subject, fact.subject_type)
         obj = self.store.upsert_node(fact.object, fact.object_type)
         now = utcnow()
@@ -165,6 +174,142 @@ class LivingGraph:
 
         self.store.add_edge(new_edge)
         report.edges_written.append(new_edge.id)
+
+    # ----------------------------------------------------- entity resolution
+
+    def merge_entities(
+        self, keep_label: str, absorb_label: str,
+        report: Optional[IngestReport] = None,
+    ) -> Node:
+        """Declare two names to be the same entity.
+
+        If only one (or neither) has a node, the other name becomes an alias.
+        If both have nodes, the absorbed node's edges are repointed onto the
+        kept node and duplicate/conflicting current facts are reconciled —
+        edge history and provenance survive intact.
+        """
+        keep = self.store.find_node(keep_label)
+        absorb = self.store.find_node(absorb_label)
+        if keep is None and absorb is None:
+            keep = self.store.upsert_node(keep_label)
+            self.store.add_alias(keep.id, absorb_label)
+            return keep
+        if keep is None:
+            self.store.add_alias(absorb.id, keep_label)
+            return absorb
+        if absorb is None or keep.id == absorb.id:
+            if absorb is None:
+                self.store.add_alias(keep.id, absorb_label)
+            return keep
+        merged = self.store.merge_nodes(keep.id, absorb.id)
+        self._reconcile_after_merge(merged.id, report)
+        return merged
+
+    def _reconcile_after_merge(
+        self, node_id: str, report: Optional[IngestReport] = None
+    ) -> None:
+        """After a merge the node can carry duplicate or conflicting current
+        edges (each half asserted its own facts). Exact duplicates collapse
+        into the oldest edge (provenance merged); functional conflicts resolve
+        in favor of the most recently learned fact — invalidated, never deleted."""
+        now = utcnow()
+        for pick_object_side in (False, True):
+            groups: Dict[tuple, List[Edge]] = {}
+            edges = self.store.edges(
+                **{"object_id" if pick_object_side else "subject_id": node_id},
+                current_only=True,
+            )
+            for e in edges:
+                groups.setdefault((e.subject_id, e.predicate, e.object_id), []).append(e)
+            # 1) collapse exact duplicate triples
+            for triple, dupes in groups.items():
+                if len(dupes) < 2:
+                    continue
+                dupes.sort(key=lambda e: e.recorded_at)
+                keeper = dupes[0]
+                for dupe in dupes[1:]:
+                    for ep in dupe.episodes:
+                        self.store.add_edge_provenance(keeper.id, ep)
+                    self.store.invalidate_edge(
+                        dupe.id, superseded_by=keeper.id, invalidated_at=now
+                    )
+                    if report:
+                        report.edges_invalidated.append(dupe.id)
+            # 2) resolve functional conflicts: newest information wins
+            byhead: Dict[tuple, List[Edge]] = {}
+            for e in self.store.edges(
+                **{"object_id" if pick_object_side else "subject_id": node_id},
+                current_only=True,
+            ):
+                functional = (
+                    e.predicate in self.inverse_functional_predicates
+                    if pick_object_side
+                    else e.predicate in self.functional_predicates
+                )
+                if functional:
+                    byhead.setdefault((e.predicate,), []).append(e)
+            for _, rivals in byhead.items():
+                if len(rivals) < 2:
+                    continue
+                rivals.sort(key=lambda e: e.recorded_at)
+                winner = rivals[-1]
+                for loser in rivals[:-1]:
+                    self.store.invalidate_edge(
+                        loser.id, superseded_by=winner.id, invalidated_at=now
+                    )
+                    if report:
+                        report.edges_invalidated.append(loser.id)
+
+    # -------------------------------------------------------- link analysis
+
+    def path(
+        self, from_label: str, to_label: str,
+        current_only: bool = True, max_depth: int = 6,
+    ) -> List[Dict]:
+        """Maltego-style link analysis: shortest chain of facts connecting two
+        entities (BFS, edges traversable in either direction). Each hop is
+        returned with the edge and the node it reaches."""
+        start = self.store.find_node(from_label)
+        goal = self.store.find_node(to_label)
+        if start is None or goal is None:
+            return []
+        frontier = [start.id]
+        came_from: Dict[str, tuple] = {start.id: None}  # node_id -> (prev_id, edge)
+        depth = 0
+        while frontier and depth < max_depth:
+            next_frontier = []
+            for node_id in frontier:
+                for edge, other in self.store.neighbors(node_id, current_only):
+                    if other.id in came_from:
+                        continue
+                    came_from[other.id] = (node_id, edge)
+                    if other.id == goal.id:
+                        return self._unwind_path(goal.id, came_from)
+                    next_frontier.append(other.id)
+            frontier = next_frontier
+            depth += 1
+        return []
+
+    def _unwind_path(self, goal_id: str, came_from: Dict[str, tuple]) -> List[Dict]:
+        hops: List[Dict] = []
+        node_id = goal_id
+        while came_from[node_id] is not None:
+            prev_id, edge = came_from[node_id]
+            hops.append({
+                "edge": edge,
+                "from": self.store.get_node(prev_id),
+                "to": self.store.get_node(node_id),
+                "forward": edge.subject_id == prev_id,
+            })
+            node_id = prev_id
+        hops.reverse()
+        return hops
+
+    # ---------------------------------------------------------------- diffs
+
+    def changes(self, since: str, until: Optional[str] = None) -> Dict[str, List[Edge]]:
+        """What the graph learned / stopped believing in a record-time window."""
+        return self.store.changes(since, until)
 
     # -------------------------------------------------------------- queries
 

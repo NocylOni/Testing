@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS edges (
     attrs          TEXT NOT NULL DEFAULT '{}'
 );
 
+CREATE TABLE IF NOT EXISTS aliases (
+    alias_key  TEXT PRIMARY KEY,
+    node_id    TEXT NOT NULL REFERENCES nodes(id),
+    created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_edges_subject   ON edges(subject_id, predicate);
 CREATE INDEX IF NOT EXISTS idx_edges_object    ON edges(object_id);
 CREATE INDEX IF NOT EXISTS idx_edges_predicate ON edges(predicate);
@@ -141,6 +147,10 @@ class GraphStore:
 
     def upsert_node(self, label: str, type: str = "entity") -> Node:
         key = normalize_key(label)
+        # Alias resolution first: "Big Blue" may already point at IBM's node.
+        aliased = self._resolve_alias(key)
+        if aliased is not None:
+            return aliased
         row = self.conn.execute(
             "SELECT * FROM nodes WHERE key = ?", (key,)
         ).fetchone()
@@ -171,10 +181,62 @@ class GraphStore:
         return _row_to_node(row) if row else None
 
     def find_node(self, label: str) -> Optional[Node]:
+        key = normalize_key(label)
+        aliased = self._resolve_alias(key)
+        if aliased is not None:
+            return aliased
         row = self.conn.execute(
-            "SELECT * FROM nodes WHERE key = ?", (normalize_key(label),)
+            "SELECT * FROM nodes WHERE key = ?", (key,)
         ).fetchone()
         return _row_to_node(row) if row else None
+
+    # -------------------------------------------------------------- aliases
+
+    def _resolve_alias(self, key: str) -> Optional[Node]:
+        row = self.conn.execute(
+            "SELECT node_id FROM aliases WHERE alias_key = ?", (key,)
+        ).fetchone()
+        return self.get_node(row["node_id"]) if row else None
+
+    def add_alias(self, node_id: str, alias: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO aliases (alias_key, node_id, created_at)"
+            " VALUES (?, ?, ?)",
+            (normalize_key(alias), node_id, utcnow()),
+        )
+        self.conn.commit()
+
+    def aliases_of(self, node_id: str) -> List[str]:
+        rows = self.conn.execute(
+            "SELECT alias_key FROM aliases WHERE node_id = ? ORDER BY alias_key",
+            (node_id,),
+        ).fetchall()
+        return [r["alias_key"] for r in rows]
+
+    def merge_nodes(self, keep_id: str, absorb_id: str) -> Optional[Node]:
+        """Merge `absorb` into `keep`: repoint every edge, register the old
+        label as an alias, and remove the absorbed node record. Edge history
+        (timestamps, invalidations, provenance) is untouched."""
+        keep = self.get_node(keep_id)
+        absorb = self.get_node(absorb_id)
+        if keep is None or absorb is None or keep_id == absorb_id:
+            return keep
+        self.conn.execute(
+            "UPDATE edges SET subject_id = ? WHERE subject_id = ?",
+            (keep_id, absorb_id),
+        )
+        self.conn.execute(
+            "UPDATE edges SET object_id = ? WHERE object_id = ?",
+            (keep_id, absorb_id),
+        )
+        self.conn.execute(
+            "UPDATE aliases SET node_id = ? WHERE node_id = ?",
+            (keep_id, absorb_id),
+        )
+        self.conn.execute("DELETE FROM nodes WHERE id = ?", (absorb_id,))
+        self.conn.commit()
+        self.add_alias(keep_id, absorb.label)
+        return self.get_node(keep_id)
 
     def nodes(self) -> List[Node]:
         rows = self.conn.execute("SELECT * FROM nodes ORDER BY label").fetchall()
@@ -329,6 +391,26 @@ class GraphStore:
             if other:
                 out.append((edge, other))
         return out
+
+    def changes(self, since: str, until: Optional[str] = None) -> Dict[str, List[Edge]]:
+        """Audit diff over record time: what the system learned and what it
+        stopped believing in the window [since, until]."""
+        until = until or utcnow()
+        learned = self.conn.execute(
+            "SELECT * FROM edges WHERE recorded_at > ? AND recorded_at <= ?"
+            " ORDER BY recorded_at",
+            (since, until),
+        ).fetchall()
+        invalidated = self.conn.execute(
+            "SELECT * FROM edges WHERE invalidated_at IS NOT NULL"
+            " AND invalidated_at > ? AND invalidated_at <= ?"
+            " ORDER BY invalidated_at",
+            (since, until),
+        ).fetchall()
+        return {
+            "learned": [_row_to_edge(r) for r in learned],
+            "invalidated": [_row_to_edge(r) for r in invalidated],
+        }
 
     def stats(self) -> Dict[str, int]:
         q = lambda sql: self.conn.execute(sql).fetchone()[0]  # noqa: E731

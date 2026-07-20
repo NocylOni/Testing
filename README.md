@@ -70,6 +70,10 @@ python -m living_graph as-known 2026-01-01       # record time: believed by the 
 python -m living_graph bitemporal 2020-06-01 2026-01-01   # both clocks at once
 python -m living_graph history Alice --predicate works_at # every version, ever
 python -m living_graph explain <edge_id>         # grounding + audit story
+python -m living_graph path Alice Bob            # link analysis: chain of facts
+python -m living_graph merge "Robert Kane" "Bob Kane"  # entity resolution
+python -m living_graph diff 2026-01-01           # what changed since (audit diff)
+tail -f feed.txt | python -m living_graph watch  # real-time stream ingestion
 python -m living_graph stats
 python -m living_graph export-obsidian ./vault   # Obsidian-style markdown vault
 python -m living_graph export-html graph.html    # Maltego-style interactive explorer
@@ -97,6 +101,11 @@ g.bitemporal(valid_time, record_time)   # both at once
 g.history("Alice", "works_at")          # every version, current + expired
 g.explain(edge_id)                      # grounded story: snippet, episodes,
                                         # both clocks, supersession chain
+
+g.path("Alice", "Bob")                  # shortest chain of facts (Maltego-style)
+g.path("Alice", "Bob", current_only=False)   # traverse expired history too
+g.merge_entities("IBM", "Big Blue")     # entity resolution: alias or full merge
+g.changes(since, until)                 # audit diff: learned / stopped believing
 ```
 
 Every answer is **explainable and grounded**: an edge links back to the exact
@@ -120,6 +129,30 @@ superseded it.
 
 Predicate sets are configurable per graph
 (`LivingGraph(functional_predicates=..., inverse_functional_predicates=...)`).
+
+## Entity resolution
+
+Two names can be declared the same entity — in text ("Robert Kane is also
+known as Bob Kane") or explicitly (`merge_entities` / `living-graph merge`):
+
+- If only one name has a node, the other becomes an **alias** that resolves to
+  it in all future ingests and queries.
+- If both have nodes, the absorbed node's edges are **repointed** onto the kept
+  node, exact duplicate facts collapse into the oldest edge (provenance
+  merged), and functional conflicts resolve in favor of the most recently
+  learned fact — losers are invalidated with a supersession link, never
+  deleted, so the audit trail survives the merge.
+
+## Link analysis & audit diffs
+
+- `path(a, b)` — Maltego-style: the shortest chain of facts connecting two
+  entities (BFS, either direction per hop). `current_only=False` traverses
+  expired edges too, answering "were these ever connected?"
+- `changes(since, until)` — a record-time diff: every edge the system learned
+  and every edge it stopped believing inside the window. This is the audit
+  trail as a first-class query.
+- `watch` (CLI) — pipe a stream in (`tail -f`, another agent's stdout); every
+  line becomes an episode, with a live receipt of writes/invalidations.
 
 ## Extraction is pluggable
 
@@ -172,6 +205,6 @@ python -m unittest discover -s tests -v
   edge's attrs so **bitemporal** queries can reconstruct the open-ended belief
   the system actually held at earlier record times.
 - Timestamps are second-precision ISO-8601 UTC strings.
-- Entity resolution is by normalized name; alias resolution and fuzzy entity
-  matching are natural extension points, as is an embedding index over node
-  labels for semantic graph search.
+- Entity identity is by normalized name plus explicit aliases/merges; fuzzy
+  matching and an embedding index over node labels for semantic graph search
+  are natural extension points.

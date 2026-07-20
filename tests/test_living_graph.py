@@ -176,6 +176,99 @@ class TestBitemporal(unittest.TestCase):
         self.assertTrue(history[1].is_current)
 
 
+class TestEntityResolution(unittest.TestCase):
+    def setUp(self):
+        self.g = LivingGraph()
+
+    def tearDown(self):
+        self.g.close()
+
+    def test_alias_before_node_exists(self):
+        self.g.merge_entities("IBM", "Big Blue")
+        self.g.ingest("Big Blue acquired Red Hat")
+        ibm = self.g.store.find_node("IBM")
+        edges = self.g.store.edges(subject_id=ibm.id, current_only=True)
+        self.assertEqual(len(edges), 1)
+        self.assertIsNone(self.g.store.conn.execute(
+            "SELECT * FROM nodes WHERE key = 'big blue'").fetchone())
+
+    def test_same_as_in_text_merges_nodes(self):
+        self.g.ingest("Robert Kane works at Acme Corp")
+        self.g.ingest("Bob Kane lives in Boston")
+        r = self.g.ingest("Robert Kane is also known as Bob Kane")
+        self.assertTrue(any("identity" in n for n in r.notes))
+        robert = self.g.store.find_node("Robert Kane")
+        bob = self.g.store.find_node("Bob Kane")     # resolves via alias
+        self.assertEqual(robert.id, bob.id)
+        # both halves' facts now hang off one node
+        facts = self.g.store.edges(subject_id=robert.id, current_only=True)
+        self.assertEqual({e.predicate for e in facts}, {"works_at", "lives_in"})
+
+    def test_merge_collapses_duplicates_and_keeps_provenance(self):
+        r1 = self.g.ingest("Robert Kane works at Acme Corp")
+        r2 = self.g.ingest("Bob Kane works at Acme Corp")
+        self.g.merge_entities("Robert Kane", "Bob Kane")
+        node = self.g.store.find_node("Robert Kane")
+        current = self.g.store.edges(subject_id=node.id, current_only=True)
+        self.assertEqual(len(current), 1)                 # duplicate collapsed
+        self.assertEqual(current[0].id, r1.edges_written[0])  # oldest kept
+        self.assertEqual(len(current[0].episodes), 2)     # provenance merged
+        dupe = self.g.store.get_edge(r2.edges_written[0])
+        self.assertEqual(dupe.superseded_by, current[0].id)  # kept, not deleted
+
+    def test_merge_resolves_functional_conflict_newest_wins(self):
+        self.g.ingest("Robert Kane works at Acme Corp")
+        time.sleep(1.1)
+        r2 = self.g.ingest("Bob Kane works at Globex")
+        self.g.merge_entities("Robert Kane", "Bob Kane")
+        node = self.g.store.find_node("Bob Kane")
+        current = self.g.store.edges(
+            subject_id=node.id, predicate="works_at", current_only=True)
+        self.assertEqual(len(current), 1)
+        self.assertEqual(current[0].id, r2.edges_written[0])
+
+
+class TestLinkAnalysis(unittest.TestCase):
+    def setUp(self):
+        self.g = LivingGraph()
+        self.g.ingest("Alice works at Acme Corp. Acme Corp is based in Berlin.")
+        self.g.ingest("Bob works at Globex. Acme Corp partnered with Globex.")
+
+    def tearDown(self):
+        self.g.close()
+
+    def test_path_connects_entities_through_facts(self):
+        hops = self.g.path("Alice", "Bob")
+        self.assertEqual(len(hops), 3)  # Alice→Acme, Acme→Globex, Globex←Bob
+        labels = [hops[0]["from"].label] + [h["to"].label for h in hops]
+        self.assertEqual(labels, ["Alice", "Acme Corp", "Globex", "Bob"])
+
+    def test_path_respects_current_only(self):
+        self.g.ingest("Alice left Acme Corp")
+        self.assertEqual(self.g.path("Alice", "Bob"), [])
+        # expired edges still connect when history traversal is requested
+        self.assertEqual(len(self.g.path("Alice", "Bob", current_only=False)), 3)
+
+    def test_no_path(self):
+        self.g.ingest("Zed lives in Oslo")
+        self.assertEqual(self.g.path("Alice", "Zed"), [])
+
+
+class TestChanges(unittest.TestCase):
+    def test_diff_over_record_time_window(self):
+        g = LivingGraph()
+        g.ingest("Alice works at Acme Corp")
+        checkpoint = utcnow()
+        time.sleep(1.1)
+        g.ingest("Alice works at Globex")
+        delta = g.changes(checkpoint)
+        self.assertEqual(len(delta["learned"]), 1)       # the Globex edge
+        self.assertEqual(len(delta["invalidated"]), 1)   # the Acme edge
+        acme = g.store.find_node("Acme Corp")
+        self.assertEqual(delta["invalidated"][0].object_id, acme.id)
+        g.close()
+
+
 class TestExplainability(unittest.TestCase):
     def setUp(self):
         self.g = LivingGraph()
