@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; worker-src 'self' blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penumbra</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" class="empty">
+
+  <header id="topbar">
+    <div class="brand" title="Penumbra — the soft edge of a shadow">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><defs><radialGradient id="lg" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="#fff6da"/><stop offset="0.45" stop-color="#d9d2c1"/><stop offset="1" stop-color="#2a2c33"/></radialGradient></defs><circle cx="14" cy="15" r="11" fill="url(#lg)"/><ellipse cx="22" cy="25" rx="8" ry="3" fill="#000" opacity=".5"/></svg>
+      <span>Penumbra</span>
+    </div>
+    <button id="btnOpen" class="btn primary" title="Open an image (Ctrl+O)">Open image…</button>
+    <button id="btnPaste" class="btn" title="Paste an image from the clipboard (Ctrl+V)">Paste</button>
+    <span class="sep"></span>
+    <button id="btnStyle" class="btn style-btn" title="Choose a drawing style"><span class="lbl">Style</span><b id="styleName">Realism</b><span class="caret">▾</span></button>
+    <div class="grow"></div>
+    <span id="fileName" class="filename"></span>
+    <button id="btnExport" class="btn" title="Save images">Export ▾</button>
+    <button id="btnHelp" class="btn icon" title="Shortcuts &amp; tips">?</button>
+  </header>
+
+  <div id="body">
+    <nav id="rail" aria-label="Views">
+      <div class="rail-title">See it differently</div>
+      <div id="viewList"></div>
+      <div id="viewControls"></div>
+    </nav>
+
+    <main id="stage">
+      <canvas id="view"></canvas>
+      <div id="hud">
+        <div class="hud-group" id="toolGroup">
+          <button class="tool active" data-tool="inspect" title="Inspect a zone (V) — click anywhere"><i data-icon="inspect"></i><span>Inspect</span></button>
+          <button class="tool" data-tool="measure" title="Measure proportions &amp; angles (M)"><i data-icon="measure"></i><span>Measure</span></button>
+          <button class="tool" data-tool="pan" title="Pan (hold Space)"><i data-icon="pan"></i><span>Pan</span></button>
+          <button class="tool ghost" id="btnClearMeasure" title="Clear measurements" hidden><i data-icon="clear" data-size="14"></i><span>Clear</span></button>
+        </div>
+        <div class="hud-group" id="zoomGroup">
+          <button id="zoomOut" title="Zoom out (−)">−</button>
+          <button id="zoomFit" title="Fit (F)">Fit</button>
+          <button id="zoom100" title="100% (1)">1:1</button>
+          <button id="zoomIn" title="Zoom in (+)">+</button>
+          <span id="zoomLabel" class="mono">100%</span>
+        </div>
+      </div>
+      <div id="progress" hidden><div class="bar"><i></i></div><span id="progressText"></span></div>
+      <div id="statusbar">
+        <span id="stPos" class="mono"></span>
+        <span id="stVal" class="mono"></span>
+        <span id="stRole"></span>
+        <span class="grow"></span>
+        <span id="stHint">Scroll to zoom · drag to pan · click to inspect</span>
+      </div>
+
+      <div id="welcome">
+        <div class="card">
+          <h1>Drawing is mostly <em>seeing</em>.</h1>
+          <p>Drop in a reference photo. Penumbra reads its light and shadow, edges, shapes and values — then shows you, zone by zone, how it would look built up with a mechanical pencil.</p>
+          <div id="dropzone" tabindex="0" role="button" aria-label="Open an image">
+            <div class="big">Drop an image here</div>
+            <div class="small">or click to browse · or press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste</div>
+          </div>
+          <div class="welcome-actions">
+            <button id="btnSample" class="btn">Try the sample still life</button>
+          </div>
+          <p class="fine">PNG · JPG · WebP · GIF · BMP. Your images never leave this computer.</p>
+        </div>
+      </div>
+    </main>
+
+    <aside id="inspector">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="zone" role="tab">Zone</button>
+        <button class="tab" data-tab="style" role="tab">Style</button>
+        <button class="tab" data-tab="learn" role="tab">Learn</button>
+      </div>
+      <div class="tab-body" id="tab-zone"></div>
+      <div class="tab-body" id="tab-style" hidden></div>
+      <div class="tab-body" id="tab-learn" hidden></div>
+    </aside>
+  </div>
+
+  <div id="gallery" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div><h2>How do you want to draw this?</h2><p class="muted">Each thumbnail is your own image, rendered as a mechanical-pencil drawing of the chosen style. You can change your mind any time.</p></div>
+        <button class="btn icon" id="galleryClose" title="Close (Esc)">✕</button>
+      </div>
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </div>
+  </div>
+
+  <div id="lab" class="modal" hidden>
+    <div class="modal-card lab-card">
+      <div class="modal-head">
+        <div><h2>Zone lab</h2><p class="muted" id="labSub"></p></div>
+        <button class="btn icon" id="labClose" title="Close (Esc)">✕</button>
+      </div>
+      <div class="lab-body">
+        <div class="lab-stage">
+          <div id="labCompare">
+            <canvas id="labPen"></canvas>
+            <canvas id="labRef"></canvas>
+            <div id="labHandle"><span>◂ photo · pencil ▸</span></div>
+            <div id="labBusy" hidden>drawing…</div>
+          </div>
+          <div class="lab-controls">
+            <div class="stepper" id="labStepper"></div>
+          </div>
+        </div>
+        <div class="lab-side" id="labSide"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="menu" class="popmenu" hidden></div>
+  <div id="help" class="modal" hidden>
+    <div class="modal-card narrow">
+      <div class="modal-head"><h2>Shortcuts &amp; tips</h2><button class="btn icon" id="helpClose">✕</button></div>
+      <div id="helpBody"></div>
+    </div>
+  </div>
+  <div id="toast" hidden></div>
+</div>
+<input type="file" id="fileInput" accept="image/*" hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

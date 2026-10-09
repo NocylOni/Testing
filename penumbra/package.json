@@ -1,0 +1,74 @@
+{
+  "name": "penumbra",
+  "version": "0.1.0",
+  "description": "Penumbra — a pencil-study assistant: reads light, shadow, edges and shape in a reference image and shows how to build them with a mechanical pencil.",
+  "main": "electron/main.js",
+  "author": "Penumbra contributors",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "serve": "node scripts/serve.mjs",
+    "test": "node tests/smoke.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "dist": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --win --x64 --dir"
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3",
+    "playwright-core": "^1.64.0"
+  },
+  "build": {
+    "appId": "app.penumbra.desktop",
+    "productName": "Penumbra",
+    "executableName": "Penumbra",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Penumbra-${version}-${target}.${ext}",
+      "fileAssociations": [
+        {
+          "ext": [
+            "png",
+            "jpg",
+            "jpeg",
+            "webp",
+            "bmp",
+            "gif"
+          ],
+          "name": "Reference image",
+          "role": "Viewer"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

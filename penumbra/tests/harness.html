@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Penumbra harness</title>
+<body style="margin:0;background:#222">
+<script type="module">
+import { Analysis, MAX_DIM } from '/js/analysis.js';
+import { STYLES, styleById, buildFields } from '/js/styles.js';
+import { buildPlan, renderPencilSync, DEFAULT_GRADES } from '/js/pencil.js';
+import * as L from '/js/layers.js';
+
+async function loadImage(url) {
+  const img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, MAX_DIM / Math.max(img.width, img.height));
+  const w = Math.round(img.width * k), h = Math.round(img.height * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+  return new Analysis(ctx.getImageData(0, 0, w, h).data, w, h, url);
+}
+
+window.H = { Analysis, STYLES, styleById, buildFields, buildPlan, renderPencilSync, L, DEFAULT_GRADES, loadImage };
+window.__ready = true;
+</script>
