@@ -148,7 +148,7 @@ export function activeLayers(plan, fields, an, win) {
 
 let toothCdf = null;
 // three scales: fine tooth, paper fibres (clumps ~3× larger, slightly stretched) and a faint cloud
-const toothNoise = (x, y) => 0.62 * noise2(x, y, 11) + 0.25 * noise2(x * 0.33 + 17, y * 0.5 + 3, 12) + 0.13 * noise2(x * 0.11 + 5, y * 0.11 + 9, 13);
+const toothNoise = (x, y) => 0.74 * noise2(x, y, 11) + 0.18 * noise2(x * 0.33 + 17, y * 0.5 + 3, 12) + 0.08 * noise2(x * 0.11 + 5, y * 0.11 + 9, 13);
 
 function toothUniform(n) {
   if (!toothCdf) {
@@ -512,7 +512,7 @@ function finalize(strokeCanvas, outW, outH, env, post) {
       // gets laid down (mean-preserving), with a hard "only the peaks take it" threshold mixed in
       // as the paper gets rougher
       // heavy graphite fills the tooth, so the mottling fades as the tone gets darker
-      const mult = Math.min(1, Math.max(0, a * (1 + 0.8 * s * (1 - 0.8 * a) * (2 * u - 1))));
+      const mult = Math.min(1, Math.max(0, a * (1 + 0.6 * s * (1 - 0.9 * a) * (2 * u - 1))));
       const bin = smoothstep(u - soft, u + soft, a) * smoothstep(0, 0.03, a);
       const kb = s * s * s;
       a2 = mult + (bin - mult) * kb;

@@ -53,6 +53,7 @@ const app = {
   A, viewer,
   getLayerCanvas, pencilContext, changeSettings, setZoneSize, popMenu,
   openLab: () => lab.open(), openGallery: () => gallery.open(),
+  toggleIsolate: () => { viewer.setIsolate(!viewer.isolate); inspector.update(false); },
   focusRole: (id) => { A.v.roleFocus = new Set([id]); showView('light'); },
 };
 const inspector = new Inspector(app);
@@ -112,7 +113,7 @@ async function loadFile(file) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     await loadBitmap(bmp, file.name);
   } catch (e) {
-    console.error(e);
+    console.warn('open failed:', e);
     progress(false);
     toast('Could not open that image: ' + (e.message || e));
   }
@@ -136,6 +137,7 @@ async function loadBitmap(bmp, name) {
   A.v.roleFocus = null; A.v.edgeSens = 0.9;
   viewer.setMeasure([]); $('#btnClearMeasure').hidden = true;
   $('#fileName').textContent = name;
+  document.title = `${name} — Penumbra`;
   $('#app').classList.remove('empty');
   viewer.setImageSize(w, hh);
   const size = Math.round(an.max * A.zoneFrac);
@@ -160,7 +162,7 @@ function memo(key, make) {
   if (A.cache.has(key)) { const v = A.cache.get(key); A.cache.delete(key); A.cache.set(key, v); return v; }
   const v = make();
   A.cache.set(key, v);
-  if (A.cache.size > 28) A.cache.delete(A.cache.keys().next().value);
+  if (A.cache.size > 16) A.cache.delete(A.cache.keys().next().value);
   return v;
 }
 
@@ -459,7 +461,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') { closeMenu(); gallery.close(); lab.close(); $('#help').hidden = true; return; }
-  if (!A.an) return;
+  if (!A.an || !$('#lab').hidden || !$('#gallery').hidden || !$('#help').hidden) return;
   const n = Number(e.key);
   if (n >= 1 && n <= 8 && !e.altKey) { showView(VIEWS[n - 1].id); return; }
   const k = e.key.toLowerCase();
@@ -471,6 +473,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'v') setTool('inspect');
   else if (k === 'm') setTool('measure');
   else if (k === 'h') setTool('pan');
+  else if (k === 'i') app.toggleIsolate();
   else if (k === '[') setZoneSize(clamp(((A.zone.size / A.an.max) - 0.03) / 0.37 - 0.06, 0, 1), true);
   else if (k === ']') setZoneSize(clamp(((A.zone.size / A.an.max) - 0.03) / 0.37 + 0.06, 0, 1), true);
   else if (e.key === 'ArrowLeft') { e.preventDefault(); moveZone(-step, 0); }

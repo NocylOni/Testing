@@ -262,8 +262,10 @@ export class Inspector {
     const { an } = this.app.A, stats = this.stats;
     const g = lstarToGray(stats.meanL);
     const tile = (bg, label) => h('div', {}, h('div', { class: 'tile', style: { background: bg } }, h('i', { style: { background: `rgb(${g},${g},${g})` } })), h('div', { class: 'muted', style: { fontSize: '11px', textAlign: 'center', marginTop: '3px' } }, label));
+    const iso = this.app.viewer.isolate;
     return h('div', { class: 'card-sec' }, h('h3', {}, 'Perception check'),
       h('div', { class: 'percept' }, tile('#8a8a8a', 'neutral'), tile('#e9e9e9', 'on light'), tile('#1b1b1b', 'on dark')),
+      h('button', { class: 'btn small', style: { marginTop: '10px' }, title: 'Hide everything except the zone behind a neutral gray card (I)', onclick: () => this.app.toggleIsolate() }, iso ? 'Remove the gray card' : 'Hold up a gray card (I)'),
       h('p', { class: 'percept-cap' }, `The small square is the same gray (${g}/255) in all three. Surroundings change how dark it looks — that is why a value must be judged against the scale and its neighbours, never in isolation. Punch a hole in a gray card, or squint.`));
   }
 
@@ -324,7 +326,7 @@ export class Inspector {
       h('div', { class: 'card-sec' }, h('h3', {}, 'Judging value'),
         h('p', { class: 'muted' }, 'Squint (the Squint view does it for you) to merge detail into masses. Compare a patch with the 9-step scale, not with its neighbours: the same gray looks lighter on dark and darker on light (the effect behind Adelson’s checker-shadow illusion). Reflected light must stay darker than the halftone, or the form flips inside-out.')),
       h('div', { class: 'card-sec' }, h('h3', {}, 'Mechanical pencil habits'),
-        h('p', { class: 'muted' }, 'A mechanical pencil makes a constant-width line, so tone comes from layering, spacing and pressure — not from a chisel tip. Rotate the pencil a quarter-turn between strokes to keep the lead from wearing flat. Sizes 0.3–0.9 mm are standard; softer leads (B, 2B, 4B) are darker and more fragile, so the finest sizes are usually used in H–2B.')),
+        h('p', { class: 'muted' }, 'A mechanical pencil makes a constant-width line, so tone comes from layering, spacing and pressure — not from a chisel tip. Rotate the pencil a quarter-turn between strokes to keep the lead from wearing flat. Common sizes run from 0.3 to 0.9 mm. Softer leads (B, 2B, 4B) lay down darker tone but wear and break more easily — more so in the finest sizes — and the grade-to-darkness mapping differs from brand to brand.')),
       h('div', { class: 'card-sec sources' }, h('h3', {}, 'Sources'), h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...SOURCES.map(([t, u]) => h('li', {}, h('a', { href: u, target: '_blank', rel: 'noopener' }, t))))));
   }
 }

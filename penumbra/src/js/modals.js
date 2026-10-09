@@ -138,7 +138,7 @@ export function showHelp() {
   const rows = [
     ['Open', 'Ctrl + O · drop a file · Ctrl + V'], ['Views', '1 – 8'], ['Fit / 100%', 'F / 0'], ['Zoom', 'scroll · + / −'],
     ['Pan', 'drag · hold Space · H'], ['Inspect a zone', 'click · V'], ['Zone size', '[ and ] · Alt + scroll'], ['Nudge the zone', 'arrow keys (Shift = bigger steps)'],
-    ['Zone lab', 'Enter · or click the zone previews'], ['Measure', 'M, then drag'], ['Save pencil study', 'Ctrl + S'],
+    ['Zone lab', 'Enter · or click the zone previews'], ['Measure', 'M, then drag'], ['Gray card (isolate zone)', 'I'], ['Save pencil study', 'Ctrl + S'],
   ];
   const body = $('#helpBody');
   body.replaceChildren(h('h4', {}, 'Keys'), ...rows.flatMap(([k, v]) => [h('span', { class: 'muted' }, k), h('span', {}, v)]),

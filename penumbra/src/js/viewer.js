@@ -14,7 +14,7 @@ export class Viewer {
     this.c = canvas; this.ctx = canvas.getContext('2d'); this.cb = cb;
     this.scale = 1; this.tx = 0; this.ty = 0; this.iw = 0; this.ih = 0;
     this.layer = null; this.detail = null; this.detailRect = null;
-    this.zone = null; this.tool = 'inspect'; this.measure = []; this.light = null; this.lightInteractive = false;
+    this.zone = null; this.isolate = false; this.tool = 'inspect'; this.measure = []; this.light = null; this.lightInteractive = false;
     this.space = false; this.userMoved = false; this.drag = null; this.pending = null;
     this.dpr = window.devicePixelRatio || 1;
     this._raf = 0;
@@ -29,6 +29,7 @@ export class Viewer {
   setLayer(canvas) { this.layer = canvas; this.detail = null; this.requestDraw(); }
   setDetail(canvas, rect) { this.detail = canvas; this.detailRect = rect; this.requestDraw(); }
   setZone(z) { this.zone = z; this.requestDraw(); }
+  setIsolate(on) { this.isolate = !!on; this.requestDraw(); }
   setTool(t) { this.tool = t; this.c.style.cursor = this._cursor(); }
   setMeasure(m) { this.measure = m; this.requestDraw(); }
   setLight(l, interactive) { this.light = l; this.lightInteractive = !!interactive; this.requestDraw(); }
@@ -107,13 +108,16 @@ export class Viewer {
     const ctx = this.ctx, s = this.scale;
     const p = this.toScreen(z.cx - z.size / 2, z.cy - z.size / 2), side = z.size * s;
     ctx.save();
-    // dim everything outside the zone a touch so the eye lands there
-    ctx.fillStyle = 'rgba(8,9,12,0.28)';
-    const ix0 = this.tx, iy0 = this.ty, ix1 = this.tx + this.iw * s, iy1 = this.ty + this.ih * s;
-    ctx.beginPath();
-    ctx.rect(ix0, iy0, ix1 - ix0, iy1 - iy0);
-    ctx.rect(p.x + side, p.y, -side, side);
-    ctx.fill('evenodd');
+    if (this.isolate) {
+      // the classic trick: a neutral gray card with a hole punched in it, so the surroundings cannot fool you
+      const ix0 = this.tx, iy0 = this.ty;
+      ctx.fillStyle = '#808080';
+      ctx.beginPath();
+      ctx.rect(ix0, iy0, this.iw * s, this.ih * s);
+      ctx.rect(p.x + side, p.y, -side, side);
+      ctx.fill('evenodd');
+    }
+    // outline only: never tint the picture itself — a reference you are judging values from must not lie
     for (const [w, c] of [[3.4, 'rgba(0,0,0,0.75)'], [1.6, ACCENT]]) {
       ctx.lineWidth = w; ctx.strokeStyle = c;
       ctx.strokeRect(p.x, p.y, side, side);

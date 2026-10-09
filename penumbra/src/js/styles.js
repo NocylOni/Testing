@@ -11,7 +11,7 @@ export const STYLES = [
     name: 'Realism',
     tag: 'Soft, believable graphite',
     blurb: 'Layered, form-following strokes blended soft. Reads as a photograph from across the room, as strokes up close.',
-    difficulty: 3, hours: '4–10 h',
+    difficulty: 3,
     tone: { gamma: 1.0, contrast: 1.0, clarity: 0.15 },
     wash: 0.5, grain: 0.55, grainSoft: 0.5, blend: 0.25, blendMm: 0.2,
     passes: [
@@ -29,7 +29,7 @@ export const STYLES = [
     name: 'Hyperrealism',
     tag: 'Photographic, fine lead, full range',
     blurb: 'Many fine passes, smooth blending and micro-detail kept in the tone. Slow and rewarding — use the sharpest lead you own.',
-    difficulty: 5, hours: '15–60 h',
+    difficulty: 5,
     tone: { gamma: 1.0, contrast: 1.05, clarity: 0.75 },
     wash: 0.68, grain: 0.5, grainSoft: 0.5, blend: 0.3, blendMm: 0.16,
     passes: [
@@ -50,7 +50,7 @@ export const STYLES = [
     name: 'Hatching',
     tag: 'Parallel lines, visible and honest',
     blurb: 'Tone from the spacing of parallel lines. Fast, graphic, forgiving — and the lines themselves are the beauty.',
-    difficulty: 2, hours: '1–4 h',
+    difficulty: 2,
     tone: { gamma: 1.0, contrast: 1.08, clarity: 0 },
     grain: 0.4, grainSoft: 0.4, blend: 0, blendMm: 0.2,
     passes: [
@@ -67,7 +67,7 @@ export const STYLES = [
     name: 'Cross-hatching',
     tag: 'Engraver’s mesh of lines',
     blurb: 'Layers of lines crossing at different angles. Crisp, graphic, wonderful with a fine 0.3–0.5 mm lead.',
-    difficulty: 3, hours: '3–8 h',
+    difficulty: 3,
     tone: { gamma: 1.0, contrast: 1.1, clarity: 0.1 },
     grain: 0.4, grainSoft: 0.4, blend: 0, blendMm: 0.2,
     passes: [
@@ -85,7 +85,7 @@ export const STYLES = [
     name: 'Stippling',
     tag: 'Tone from dots alone',
     blurb: 'Every value is a density of dots. Meditative, cannot smudge, and the darks only come with patience.',
-    difficulty: 2, hours: '6–20 h',
+    difficulty: 2,
     tone: { gamma: 1.0, contrast: 1.12, clarity: 0.1 },
     grain: 0.25, grainSoft: 0.35, blend: 0, blendMm: 0.2,
     passes: [
@@ -100,7 +100,7 @@ export const STYLES = [
     name: 'Line & contour',
     tag: 'Confident line, light shading',
     blurb: 'Line weight carries the drawing: heavy where edges are hard, whisper-light where they are lost. A few ticks of shade finish it.',
-    difficulty: 2, hours: '1–3 h',
+    difficulty: 2,
     tone: { gamma: 1.1, contrast: 1.1, clarity: 0 },
     grain: 0.4, grainSoft: 0.4, blend: 0, blendMm: 0.2,
     passes: [
@@ -114,7 +114,7 @@ export const STYLES = [
     name: 'Cartoon',
     tag: 'Bold outline, flat darks',
     blurb: 'Three values, a thick confident outline and flat shadow shapes. The photo, boiled down to what a cartoonist would keep.',
-    difficulty: 1, hours: '1–2 h',
+    difficulty: 1,
     exaggerate: true,
     tone: { gamma: 1.0, contrast: 1.2, clarity: 0, posterize: [0, 0.5, 0.97], posterBlur: 1.8 },
     grain: 0.3, grainSoft: 0.4, blend: 0, blendMm: 0.2,
@@ -129,7 +129,7 @@ export const STYLES = [
     name: 'Grotesque',
     tag: 'Scratchy, warped, ugly-beautiful',
     blurb: 'Rubbery wobbling lines, overshooting hatch, crushed contrast and every wrinkle turned up to eleven. Steadman, Scarfe, Crumb — with a mechanical pencil.',
-    difficulty: 2, hours: '2–5 h',
+    difficulty: 2,
     exaggerate: true,
     tone: { gamma: 0.95, contrast: 1.5, clarity: 0.5, posterize: null },
     grain: 0.45, grainSoft: 0.4, blend: 0, blendMm: 0.2,

@@ -466,9 +466,9 @@ export class Analysis {
       let lower = 0;
       for (const [dx, dy] of ring) {
         const xx = clamp(Math.round(x + dx * R), 0, w - 1), yy = clamp(Math.round(y + dy * R), 0, h - 1);
-        if (t[yy * w + xx] < v - 0.07) lower++;
+        if (t[yy * w + xx] < v - 0.05) lower++;
       }
-      return lower >= 7;
+      return lower >= 6;
     };
     const roles = new Uint8Array(n);
     for (let i = 0; i < n; i++) {

@@ -1,7 +1,7 @@
 {
   "name": "penumbra",
   "version": "0.1.0",
-  "description": "Penumbra — a pencil-study assistant: reads light, shadow, edges and shape in a reference image and shows how to build them with a mechanical pencil.",
+  "description": "Penumbra \u2014 a pencil-study assistant: reads light, shadow, edges and shape in a reference image and shows how to build them with a mechanical pencil.",
   "main": "electron/main.js",
   "author": "Penumbra contributors",
   "license": "MIT",
@@ -9,10 +9,13 @@
   "scripts": {
     "start": "electron .",
     "serve": "node scripts/serve.mjs",
-    "test": "node tests/smoke.mjs",
+    "test": "npm run test:unit",
     "icon": "node scripts/make-icon.mjs",
     "dist": "electron-builder --win --x64",
-    "dist:dir": "electron-builder --win --x64 --dir"
+    "dist:dir": "electron-builder --win --x64 --dir",
+    "test:unit": "node tests/unit.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:electron": "xvfb-run -a node tests/electron-smoke.mjs"
   },
   "devDependencies": {
     "electron": "^44.7.0",
@@ -30,6 +33,7 @@
     "files": [
       "electron/**/*",
       "src/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
@@ -48,7 +52,6 @@
           ]
         }
       ],
-      "artifactName": "Penumbra-${version}-${target}.${ext}",
       "fileAssociations": [
         {
           "ext": [
@@ -68,7 +71,17 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "Penumbra-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Penumbra-Portable-${version}.${ext}"
+    },
+    "extraMetadata": {
+      "main": "electron/main.js"
     }
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
