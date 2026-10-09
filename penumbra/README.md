@@ -88,7 +88,8 @@ electron/            window, menu, open-with-file, locked-down preload (sandbox 
 * A mechanical pencil lays a line of constant width (the lead diameter). Tone comes from layering.
 * A style is a list of passes, each with a cumulative target darkness. For your lead and grades the planner solves
   the stroke coverage so the layered average matches the tone — checked numerically on a gray ramp
-  (rendered darkness within ≈0.01–0.04 of target for realism/hyperrealism).
+  (rendered darkness within ≈0.01–0.05 of target across most of the range for realism/hyperrealism; the very darkest
+  tones undershoot by up to ≈0.07, because graphite never quite reaches black).
 * Strokes are generated from hashed grid cells in absolute paper coordinates, so any window of the page contains exactly
   the strokes the full page would — the zone preview and the zoomed page agree.
 * A smooth blended base (what a tortillon gives you) carries part of the tone; crisp strokes sit on top.
