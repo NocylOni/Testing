@@ -1,0 +1,8 @@
+# Desktop development (VS Code). The phone build uses buildozer.spec instead.
+kivy>=2.3
+mido>=1.3
+python-rtmidi>=1.5   # optional: plug the DD-75 into the PC
+ffpyplayer           # optional: better audio seeking on desktop
+pytest
+# for tools/autochart.py only:
+# librosa
