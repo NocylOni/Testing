@@ -27,7 +27,10 @@ android.permissions = MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, READ_MEDIA
 
 android.api = 34
 android.minapi = 24
-android.archs = arm64-v8a, armeabi-v7a
+# 64-bit only: every mainstream phone of the last several years is arm64.
+# (Building a second arch also trips a python-for-android bug: it recreates
+# its pip venv over the first one and ends up with a half-upgraded pip.)
+android.archs = arm64-v8a
 android.accept_sdk_license = True
 android.allow_backup = True
 
