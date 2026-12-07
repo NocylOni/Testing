@@ -43,7 +43,9 @@ jobs:
           key: buildozer-${{ hashFiles('drumlight/buildozer.spec') }}
 
       - name: Install buildozer
-        run: pip install --upgrade buildozer cython setuptools
+        run: |
+          pip install --upgrade buildozer cython setuptools
+          python tools/patch_buildozer.py   # skip release-candidate build-tools
 
       - name: Run unit tests
         run: |

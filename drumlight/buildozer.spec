@@ -23,9 +23,6 @@ android.permissions = MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, READ_MEDIA
 
 android.api = 34
 android.minapi = 24
-# Pin a released build-tools version: left unset, buildozer grabs the newest
-# listing, which can be a release candidate sdkmanager then can't install.
-android.build_tools_version = 34.0.0
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
 android.allow_backup = True
