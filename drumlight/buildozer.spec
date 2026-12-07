@@ -8,7 +8,11 @@ source.exclude_dirs = tests,tools,bin,.buildozer,java,.vscode
 version = 0.1.0
 
 # mido is pure Python (needs "packaging"); pyjnius talks to Android's Java APIs.
-requirements = python3,kivy,mido,packaging,pyjnius,android
+# charset_normalizer is pinned below 3.5: from 3.5 it ships Android wheels,
+# which python-for-android's resolver picks but its installer then rejects
+# ("not a supported wheel on this platform"). It only arrives as a
+# dependency of requests, which Kivy's recipe pulls in; we don't use it.
+requirements = python3,kivy,mido,packaging,pyjnius,android,charset_normalizer==3.4.9
 
 orientation = landscape
 fullscreen = 1
