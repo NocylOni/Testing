@@ -55,8 +55,10 @@ jobs:
           echo "Downloading $url"
           curl -fsSL -o audiveris.deb "$url"
           sudo apt-get update -q
-          sudo apt-get install -y -q ./audiveris.deb xvfb
-          exe=$(dpkg -L audiveris 2>/dev/null | grep -E '/bin/[Aa]udiveris$' | head -1)
+          sudo apt-get install -y -q xvfb
+          # extract rather than install: the package's desktop-menu step fails on a server
+          dpkg-deb -x audiveris.deb "$RUNNER_TEMP/aud"
+          exe=$(find "$RUNNER_TEMP/aud" -type f -path '*/bin/*' -iname audiveris | head -1)
           echo "Audiveris at: $exe"
           echo "AUDIVERIS=$exe" >> "$GITHUB_ENV"
       - name: Read the PDF and grade it
