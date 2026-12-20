@@ -63,6 +63,11 @@ jobs:
           echo "AUDIVERIS=$exe" >> "$GITHUB_ENV"
       - name: Read the PDF and grade it
         run: xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.6 --keep omr-output
+      - name: Same PDF after one "Fix drums" correction (Closed Hi Hat -> Ride)
+        run: >
+          xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf
+          "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.9
+          --remap '{"Closed Hi Hat · x-head at G5": "ride"}'
       - name: Show the start of Audiveris' MusicXML
         if: always()
         run: |
