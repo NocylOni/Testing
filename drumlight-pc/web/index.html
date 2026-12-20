@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrumLight</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <a href="#library" class="brand">Drum<b>Light</b></a>
+  <span id="midiStatus" class="pill">MIDI: checking…</span>
+  <nav>
+    <a href="#library">Songs</a>
+    <a href="#settings">Settings</a>
+  </nav>
+</header>
+
+<!-- ================================================================ library -->
+<main id="view-library" class="view">
+  <div class="toolbar">
+    <h1>Songs</h1>
+    <input id="search" type="search" placeholder="Search…">
+    <button id="btnAdd" class="primary">+ Add song</button>
+    <button id="btnFolder" title="Open the songs folder in Explorer">Open songs folder</button>
+  </div>
+  <p id="omrNote" class="note hidden"></p>
+  <div id="songList" class="songs"></div>
+  <p id="emptyNote" class="note hidden">
+    No songs yet. Click <b>+ Add song</b>, or drop files into the songs folder:
+    <code>My Song.mp3</code> + <code>My Song.pdf</code> (same name = same song).
+  </p>
+</main>
+
+<!-- ================================================================ add song -->
+<div id="addDialog" class="modal hidden">
+  <div class="card">
+    <h2>Add a song</h2>
+    <label>Audio (MP3, OGG, WAV, M4A, FLAC)
+      <input id="addAudio" type="file" accept=".mp3,.ogg,.wav,.m4a,.flac,.opus,.aac,audio/*">
+    </label>
+    <label>Drum sheet: PDF or image, or a MusicXML / MIDI file
+      <input id="addSheet" type="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.musicxml,.mxl,.xml,.mid,.midi">
+    </label>
+    <label>Name (Artist - Title)
+      <input id="addName" type="text" placeholder="Artist - Title">
+    </label>
+    <p class="hint">MusicXML exported from MuseScore, Guitar Pro, Sibelius, Finale or Songsterr is
+      read perfectly. A PDF has to be <i>recognised</i> first (Audiveris), which works well on clean,
+      computer-printed sheets and less well on scans or handwriting.</p>
+    <p id="addMsg" class="msg"></p>
+    <div class="row end">
+      <button id="addCancel">Cancel</button>
+      <button id="addGo" class="primary">Upload &amp; convert</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================================================================ game -->
+<main id="view-play" class="view hidden">
+  <div id="diffPick" class="overlay">
+    <div class="card">
+      <h2 id="pickTitle"></h2>
+      <p id="pickInfo" class="hint"></p>
+      <div id="diffButtons" class="diffs"></div>
+      <div class="row">
+        <label>Speed <select id="pickSpeed">
+          <option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option>
+          <option value="0.8">80%</option><option value="0.9">90%</option><option value="1" selected>100%</option>
+        </select></label>
+        <label class="chk"><input id="pickMetronome" type="checkbox"> Click track</label>
+      </div>
+      <div class="row end">
+        <a class="button" href="#library">Back</a>
+        <button id="pickGo" class="primary big">Play</button>
+      </div>
+    </div>
+  </div>
+  <div id="hud">
+    <span id="hudTitle"></span>
+    <span id="hudJudge" class="judge"></span>
+    <span id="hudScore"></span>
+  </div>
+  <div id="stage">
+    <canvas id="highway"></canvas>
+    <canvas id="kit"></canvas>
+  </div>
+  <div id="controls">
+    <button id="cQuit">Quit</button>
+    <button id="cRestart">Restart</button>
+    <button id="cBack">« 5s</button>
+    <button id="cPlay" class="primary">Pause</button>
+    <button id="cFwd">5s »</button>
+    <select id="cSpeed">
+      <option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option>
+      <option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option>
+    </select>
+    <input id="cSeek" type="range" min="0" max="100" step="0.1" value="0">
+    <span id="cTime">0:00</span>
+  </div>
+  <div id="results" class="overlay hidden">
+    <div class="card center">
+      <h2 id="resTitle"></h2>
+      <div id="resStars" class="stars"></div>
+      <div id="resBody"></div>
+      <button id="resLatency" class="hidden"></button>
+      <div class="row end">
+        <a class="button" href="#library">Songs</a>
+        <button id="resRetry" class="primary">Retry</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ================================================================ sync -->
+<main id="view-sync" class="view hidden">
+  <div class="toolbar">
+    <h1>Sync: <span id="syncTitle"></span></h1>
+  </div>
+  <p class="hint">A sheet only says <i>which beat</i>, not <i>which second</i> of your MP3. Sync lines
+    them up. Try <b>Auto-sync</b>, then play and listen: the click should land on the drums.</p>
+  <canvas id="syncCanvas"></canvas>
+  <div class="row wrap">
+    <button id="sAuto" class="primary">Auto-sync</button>
+    <span id="sAutoMsg" class="msg"></span>
+  </div>
+  <div class="row wrap">
+    <button id="sPlay">Play</button>
+    <button id="sStop">Stop</button>
+    <label class="chk"><input id="sClick" type="checkbox" checked> Click on drum notes</label>
+    <label class="chk"><input id="sMute" type="checkbox"> Mute song</label>
+    <span id="sTime" class="mono">0:00</span>
+  </div>
+  <div class="row wrap">
+    <span>Start (offset): <b id="sOffset" class="mono"></b></span>
+    <button data-off="-0.1">-100 ms</button><button data-off="-0.01">-10 ms</button>
+    <button data-off="0.01">+10 ms</button><button data-off="0.1">+100 ms</button>
+    <button id="sTap" title="While playing, press on the song's first drum hit">Tap: first hit is now</button>
+  </div>
+  <div class="row wrap">
+    <span>Tempo: <b id="sBpm" class="mono"></b></span>
+    <button data-st="1.01">slower</button><button data-st="0.99">faster</button>
+    <button data-st="1.001">a bit slower</button><button data-st="0.999">a bit faster</button>
+    <button data-st="2">× ½ (half time)</button><button data-st="0.5">× 2 (double)</button>
+  </div>
+  <div class="row end">
+    <a class="button" href="#library">Back</a>
+    <button id="sSave" class="primary">Save sync</button>
+  </div>
+</main>
+
+<!-- ================================================================ settings -->
+<main id="view-settings" class="view hidden">
+  <h1>Settings</h1>
+  <section>
+    <h2>Drum kit (MIDI)</h2>
+    <p id="setMidi" class="hint"></p>
+    <p class="hint">Connect the DD-75 with its USB / USB-MIDI cable <b>before</b> opening this page, and use
+      Chrome or Edge. Then teach DrumLight your pads once.</p>
+    <div class="row"><button id="btnLearn" class="primary">Learn my pads</button>
+      <button id="btnLearnReset">Forget learned pads</button></div>
+    <div id="learnBox" class="hidden">
+      <p id="learnMsg" class="big"></p>
+      <canvas id="learnKit"></canvas>
+      <div class="row"><button id="learnSkip">Skip pad</button><button id="learnDone" class="primary">Done</button></div>
+      <p id="learnLast" class="hint mono"></p>
+    </div>
+  </section>
+  <section>
+    <h2>Which pad plays which drum</h2>
+    <div id="roleMap" class="grid2"></div>
+  </section>
+  <section>
+    <h2>Timing</h2>
+    <label>Latency (ms): <b id="vLatency"></b>
+      <input id="setLatency" type="range" min="-250" max="250" step="1"></label>
+    <label>Ignore hits softer than (velocity): <b id="vVel"></b>
+      <input id="setVel" type="range" min="0" max="60" step="1"></label>
+    <label>Highway speed (seconds visible): <b id="vLook"></b>
+      <input id="setLook" type="range" min="0.8" max="4" step="0.1"></label>
+    <label>Timing windows <select id="setWin"><option value="normal">normal</option>
+      <option value="lenient">lenient</option></select></label>
+    <label class="chk"><input id="setStrict" type="checkbox"> Extra hits break the combo</label>
+  </section>
+  <section>
+    <h2>Reading PDF sheets (Audiveris)</h2>
+    <p id="setOmr" class="hint"></p>
+    <label>Path to Audiveris.exe (leave empty to auto-detect)
+      <input id="setOmrPath" type="text" placeholder="C:\Program Files\Audiveris\Audiveris.exe"></label>
+    <div class="row"><button id="setOmrSave">Save path</button></div>
+  </section>
+  <section>
+    <h2>Keyboard (no kit needed)</h2>
+    <p class="hint mono">Q W E R T Y = six upper pads · F / J = big left / right · V = hi-hat pedal ·
+      Space = kick · P = pause · ← / → = 5 s back / forward. Mouse clicks on the drawn pads work too.</p>
+  </section>
+</main>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

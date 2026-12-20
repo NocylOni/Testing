@@ -1,0 +1,100 @@
+# DrumLight for Windows: tests, a real Audiveris PDF check, and DrumLight.exe.
+# GitHub -> Actions -> "DrumLight Windows" -> latest run -> download
+# "DrumLight-windows" (a zip with DrumLight.exe and a songs folder).
+name: DrumLight Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "drumlight-pc/**"
+      - ".github/workflows/drumlight-windows.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: drumlight-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install pytest
+      - run: python -m pytest -q tests
+      - run: node --test tests/core.test.js
+
+  # Reads tests/fixtures/demo-drums.pdf with the real Audiveris and grades the
+  # result against the demo's MusicXML. Informational: it doesn't block the exe.
+  omr-check:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: drumlight-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Audiveris (latest release, Ubuntu package)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/Audiveris/audiveris/releases/latest --jq '.tag_name, (.assets[].name)'
+          url=$(gh api repos/Audiveris/audiveris/releases/latest \
+                 --jq '[.assets[] | select(.name|test("ubuntu.*24.*\\.deb$"))][0].browser_download_url // empty')
+          if [ -z "$url" ]; then
+            url=$(gh api repos/Audiveris/audiveris/releases/latest \
+                   --jq '[.assets[] | select(.name|test("\\.deb$"))][0].browser_download_url')
+          fi
+          echo "Downloading $url"
+          curl -fsSL -o audiveris.deb "$url"
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./audiveris.deb xvfb
+          exe=$(dpkg -L audiveris 2>/dev/null | grep -E '/bin/[Aa]udiveris$' | head -1)
+          echo "Audiveris at: $exe"
+          echo "AUDIVERIS=$exe" >> "$GITHUB_ENV"
+      - name: Read the PDF and grade it
+        run: xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.6
+
+  windows-exe:
+    needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: drumlight-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller
+      - name: Build DrumLight.exe
+        run: pyinstaller --noconfirm --onefile --name DrumLight --icon NONE --add-data "web;web" server.py
+      - name: Smoke-test the exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $p = Start-Process -FilePath dist\DrumLight.exe -ArgumentList "--no-browser","--port","8799","--songs","smoke" -PassThru
+          Start-Sleep -Seconds 6
+          $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8799/
+          if ($r.Content -notmatch "DrumLight") { throw "index page missing" }
+          $s = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8799/api/status
+          Write-Host $s.Content
+          Stop-Process -Id $p.Id
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package\songs | Out-Null
+          Copy-Item dist\DrumLight.exe package\
+          Copy-Item "songs\DrumLight - Demo Groove.*" package\songs\
+          Copy-Item README.md package\README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DrumLight-windows
+          path: drumlight-pc/package/

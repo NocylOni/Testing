@@ -1,0 +1,6 @@
+songs/.drumlight/
+__pycache__/
+build/
+dist/
+*.spec
+drumlight-config.json
