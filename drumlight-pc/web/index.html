@@ -56,6 +56,23 @@
   </div>
 </div>
 
+<!-- ================================================================ fix drums -->
+<div id="fixDialog" class="modal hidden">
+  <div class="card wide">
+    <h2>Fix drums: <span id="fixTitle"></span></h2>
+    <p class="hint">What the sheet reader found, and which drum each one plays. Sheet readers often
+      put a whole instrument in the wrong place (say, every ride note as hi-hat). Change it here and
+      the song is converted again. Press <b>Sheet</b> on the song to compare with the original.</p>
+    <div id="fixList" class="fixlist"></div>
+    <p id="fixMsg" class="msg"></p>
+    <div class="row end">
+      <button id="fixReset">Back to automatic</button>
+      <button id="fixCancel">Cancel</button>
+      <button id="fixSave" class="primary">Save &amp; convert</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================================================================ game -->
 <main id="view-play" class="view hidden">
   <div id="diffPick" class="overlay">

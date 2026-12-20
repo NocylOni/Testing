@@ -76,6 +76,8 @@ class Score:
     title: str = ""
     part_name: str = ""
     warnings: list = field(default_factory=list)
+    # what the sheet said -> {"role": role used, "auto": role it would get, "count": n}
+    sources: dict = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ loading
@@ -165,6 +167,24 @@ def role_from_name(name):
     return None
 
 
+def _instrument_names(root, part_id):
+    names = {}
+    for sp in root.iter("score-part"):
+        if sp.get("id") == part_id:
+            for si in sp.iter("score-instrument"):
+                n = re.sub(r"[_]+", " ", _text(si, "instrument-name") or "").strip()
+                if n:
+                    names[si.get("id")] = n
+    return names
+
+
+def _position_label(step, octave, head):
+    head = (head or "normal").lower()
+    kind = "x-head" if head in ("x", "cross", "circle-x", "circle x") else (
+        "note" if head == "normal" else head + " head")
+    return "%s at %s%s" % (kind, step, octave)
+
+
 def _instrument_roles(root, part_id):
     """score-instrument id -> role.
 
@@ -225,7 +245,10 @@ def _velocity(note):
     return NORMAL_VEL
 
 
-def _parse_measures(part, inst_roles, warnings):
+def _parse_measures(part, inst_roles, warnings, inst_names=None, remap=None, sources=None):
+    inst_names = inst_names or {}
+    remap = remap or {}
+    sources = {} if sources is None else sources
     divisions = 1
     measures = []
     current_beats = 4.0
@@ -316,22 +339,33 @@ def _parse_measures(part, inst_roles, warnings):
                 tie_start = any(t.get("type") == "start" for t in el.findall("tie"))
                 if tie_stop and not tie_start:
                     continue
-                role = None
+                role, name = None, None
                 inst = el.find("instrument")
                 if inst is not None:
                     role = inst_roles.get(inst.get("id"))
-                if role is None:
-                    unp = el.find("unpitched")
-                    pit = el.find("pitch")
-                    head = _text(el, "notehead", "normal")
-                    if unp is not None and _text(unp, "display-step"):
-                        role = role_from_position(_text(unp, "display-step"),
-                                                  _text(unp, "display-octave", "4"), head)
-                    elif pit is not None and _text(pit, "step"):
-                        role = role_from_position(_text(pit, "step"),
-                                                  _text(pit, "octave", "4"), head)
+                    name = inst_names.get(inst.get("id"))
+                unp = el.find("unpitched")
+                pit = el.find("pitch")
+                head = _text(el, "notehead", "normal")
+                step = octv = None
+                if unp is not None and _text(unp, "display-step"):
+                    step, octv = _text(unp, "display-step"), _text(unp, "display-octave", "4")
+                elif pit is not None and _text(pit, "step"):
+                    step, octv = _text(pit, "step"), _text(pit, "octave", "4")
+                if role is None and step:
+                    role = role_from_position(step, octv, head)
                 if role is None:
                     continue
+                # what the sheet said, for the "Fix drums" list: name + place
+                pos = _position_label(step, octv, head) if step else ""
+                label = " · ".join(x for x in (name, pos) if x) or role
+                src = sources.setdefault(label, {"auto": role, "role": role, "count": 0})
+                src["count"] += 1
+                if label in remap:
+                    role = remap[label] or None
+                    src["role"] = role or ""
+                if role is None:
+                    continue          # the player chose to ignore this sound
                 vel = _velocity(el)
                 q = start / divisions
                 trem = el.find("notations/ornaments/tremolo")
@@ -475,7 +509,8 @@ def _all_endings(measures, i):
 
 # ------------------------------------------------------------------ public
 
-def parse(path):
+def parse(path, remap=None):
+    """remap: {source label: role or "" to drop}, from the "Fix drums" screen."""
     root = _strip_ns(ET.fromstring(read_xml_bytes(path)))
     if root.tag == "score-timewise":
         raise ValueError("Timewise MusicXML isn't supported; export it as partwise")
@@ -483,7 +518,8 @@ def parse(path):
     score.title = (_text(root, "work/work-title") or _text(root, "movement-title") or "")
     part, score.part_name = _choose_part(root)
     roles = _instrument_roles(root, part.get("id"))
-    measures = _parse_measures(part, roles, score.warnings)
+    measures = _parse_measures(part, roles, score.warnings, _instrument_names(root, part.get("id")),
+                               remap, score.sources)
     if not measures:
         raise ValueError("The drum part has no measures")
 

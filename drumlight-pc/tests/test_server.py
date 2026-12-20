@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,9 +37,13 @@ class LibraryTest(unittest.TestCase):
         self.lib.save_upload("Band - Song.mp3", b"ID3")
         self.assertEqual(self.lib.songs()[0]["status"], "no-sheet")
         self.lib.save_upload("Band - Song.musicxml", GROOVE.encode())
-        s = self.lib.songs()[0]
-        self.assertEqual((s["artist"], s["title"], s["status"]), ("Band", "Song", "needs-convert"))
-        r = self.lib.convert("Band - Song")
+        s = self.lib.songs()[0]          # digital sheet: converts by itself
+        self.assertEqual((s["artist"], s["title"], s["status"]), ("Band", "Song", "converting"))
+        for _ in range(100):
+            if self.lib.songs()[0]["status"] != "converting":
+                break
+            time.sleep(0.02)
+        r = self.lib.chart("Band - Song")
         self.assertNotIn("error", r)
         self.assertEqual([n[1] for n in r["difficulties"]["expert"]], ["kick", "snare", "kick", "snare"])
         self.assertEqual(self.lib.songs()[0]["status"], "ready")
@@ -81,6 +86,17 @@ class LibraryTest(unittest.TestCase):
             omr.find, omr.run = old_find, old_run
         self.assertTrue(r.get("omr"))
         self.assertEqual(len(r["difficulties"]["expert"]), 4)
+
+    def test_remap_changes_chart(self):
+        self.lib.save_upload("R.mp3", b"ID3")
+        self.lib.save_upload("R.musicxml", GROOVE.encode())
+        r = self.lib.convert("R")
+        self.assertEqual(r["sources"]["note at F4"], {"auto": "kick", "role": "kick", "count": 2})
+        self.lib.set_remap("R", {"note at F4": "tom3", "note at C5": "", "bogus": "flute"})
+        self.assertEqual(self.lib.get_remap("R")["bogus"], "")
+        r = self.lib.convert("R")
+        self.assertEqual([n[1] for n in r["difficulties"]["expert"]], ["tom3", "tom3"])
+        self.assertEqual(r["sources"]["note at C5"]["role"], "")
 
     def test_sync_clamped(self):
         self.lib.save_upload("Z.mp3", b"ID3")

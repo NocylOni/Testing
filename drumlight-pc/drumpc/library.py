@@ -23,7 +23,7 @@ AUDIO_EXT = (".mp3", ".ogg", ".wav", ".m4a", ".flac", ".opus", ".aac")
 SHEET_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff")
 SCORE_EXT = (".musicxml", ".mxl", ".xml", ".mid", ".midi")
 ALLOWED_EXT = AUDIO_EXT + SHEET_EXT + SCORE_EXT
-CHART_VERSION = 2
+CHART_VERSION = 3          # bump to re-convert old charts
 
 
 def safe_name(name):
@@ -45,6 +45,7 @@ class Library:
         self.audiveris_path = audiveris_path
         self.jobs = {}                    # stem -> "converting"
         self.lock = threading.Lock()
+        self.omr_lock = threading.Lock()  # one Audiveris at a time
 
     # ------------------------------------------------------------ listing
     def _groups(self):
@@ -82,9 +83,18 @@ class Library:
                          audio=g["audio"], sheet=g["sheet"], score=g["score"],
                          synced=os.path.exists(sync_p))
             entry.update(self._state(stem, g, chart_p))
+            if entry["status"] == "needs-convert" and self._auto_ok(g):
+                self.convert_async(stem)
+                entry.update(status="converting", message="Reading the sheet…")
             out.append(entry)
         out.sort(key=lambda s: (s["artist"].lower(), s["title"].lower()))
         return out
+
+    def _auto_ok(self, g):
+        """Convert without being asked? Digital sheets always; PDFs when
+        Audiveris is installed (they queue up, one at a time)."""
+        src = (self._source(g) or "").lower()
+        return bool(g["audio"]) and (src.endswith(SCORE_EXT) or bool(omr.find(self.audiveris_path)))
 
     def _source(self, g):
         return g["score"] or g["sheet"]
@@ -166,16 +176,17 @@ class Library:
                 notes = ch.notes["expert"]
                 result.update(bpm=round(60.0 / ch.beat, 2), tempo_found=True, measures=[])
             elif src.lower().endswith(SCORE_EXT):
-                sc = musicxml.parse(path)
+                sc = musicxml.parse(path, remap=self.get_remap(stem))
                 notes, result = self._from_score([sc], result)
             else:
                 exe = omr.find(self.audiveris_path)
-                files = omr.run(exe, path, omr_dir,
-                                log_path=os.path.join(self.work, stem + ".omr.log"))
+                with self.omr_lock:
+                    files = omr.run(exe, path, omr_dir,
+                                    log_path=os.path.join(self.work, stem + ".omr.log"))
                 scores = []
                 for f in files:
                     try:
-                        scores.append(musicxml.parse(f))
+                        scores.append(musicxml.parse(f, remap=self.get_remap(stem)))
                     except ValueError as e:
                         result["warnings"].append("%s: %s" % (os.path.basename(f), e))
                 if not scores:
@@ -210,6 +221,10 @@ class Library:
             last_bar = sc.measure_times[-1] if sc.measure_times else 0.0
             t0 += max(last_bar + 60.0 / sc.bpm * 4, sc.notes[-1].time + 0.5)
             result["warnings"] += sc.warnings
+            srcs = result.setdefault("sources", {})
+            for label, info in sc.sources.items():
+                cur = srcs.setdefault(label, dict(info, count=0))
+                cur["count"] += info["count"]
         first = scores[0]
         result.update(bpm=round(first.bpm, 2), tempo_found=first.tempo_found,
                       measures=[round(t, 4) for t in measures],
@@ -230,6 +245,27 @@ class Library:
             return json.load(f)
 
     # ------------------------------------------------------------ sync
+    def _remap_path(self, stem):
+        return os.path.join(self.work, stem + ".remap.json")
+
+    def get_remap(self, stem):
+        """{source label: role or ""}: the player's corrections to the sheet reading."""
+        try:
+            with open(self._remap_path(stem), "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def set_remap(self, stem, data):
+        from drumpc.chart import ROLES
+        if not isinstance(data, dict):
+            raise ValueError("expected an object")
+        clean = {str(k)[:200]: (v if v in ROLES else "") for k, v in data.items()}
+        with open(self._remap_path(stem), "w", encoding="utf-8") as f:
+            json.dump(clean, f, indent=1)
+        return clean
+
     def get_sync(self, stem):
         _, sync_p, _ = self._paths(stem)
         try:

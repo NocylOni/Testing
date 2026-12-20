@@ -184,6 +184,8 @@ def make_handler(lib, cfg, web):
                     return self._json(c)
                 if what == "sync":
                     return self._json(lib.get_sync(stem))
+                if what == "remap":
+                    return self._json(lib.get_remap(stem))
                 if what == "log":
                     p = os.path.join(lib.work, stem + ".omr.log")
                     return self._file(p)
@@ -202,6 +204,11 @@ def make_handler(lib, cfg, web):
                 if len(parts) == 4 and parts[:2] == ["api", "song"] and parts[3] == "sync":
                     data = json.loads(self._body() or b"{}")
                     return self._json(lib.set_sync(parts[2], data))
+                if len(parts) == 4 and parts[:2] == ["api", "song"] and parts[3] == "remap":
+                    data = json.loads(self._body() or b"{}")
+                    saved = lib.set_remap(parts[2], data)
+                    lib.convert_async(parts[2])
+                    return self._json(saved)
             except ValueError as e:
                 return self._json({"error": str(e)}, 400)
             return self._json({"error": "unknown endpoint"}, 404)

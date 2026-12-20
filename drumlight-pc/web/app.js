@@ -156,6 +156,7 @@
       }
       if (["needs-convert", "failed", "ready"].includes(s.status))
         acts.push(`<button data-convert="${esc(s.id)}">${s.status === "ready" ? "Re-convert" : "Convert"}</button>`);
+      if (s.status === "ready" && !/\.midi?$/i.test(s.score || "")) acts.push(`<button data-fix="${esc(s.id)}">Fix drums</button>`);
       if (s.sheet) acts.push(`<a class="button" target="_blank" href="${mediaUrl(s.sheet)}">Sheet</a>`);
       if (s.status === "failed" && s.sheet && !s.score) acts.push(`<a class="button" target="_blank" href="/api/song/${id}/log">Log</a>`);
       if (s.status === "no-audio" || s.status === "no-sheet") acts.push(`<button data-addto="${esc(s.id)}">Add file…</button>`);
@@ -178,7 +179,47 @@
       loadLibrary();
     }
     if (b.dataset.addto) openAdd(b.dataset.addto);
+    if (b.dataset.fix) openFix(b.dataset.fix);
   });
+
+  // ---------------------------------------------------------------- fix drums
+  let fixId = null;
+  async function openFix(id) {
+    fixId = id;
+    const enc = encodeURIComponent(id);
+    const [chart, remap] = await Promise.all([api("/api/song/" + enc + "/chart"), api("/api/song/" + enc + "/remap")]);
+    const song = songs.find((s) => s.id === id) || { title: id };
+    $("fixTitle").textContent = song.title;
+    $("fixMsg").textContent = "";
+    const src = Object.entries(chart.sources || {}).sort((a, b) => b[1].count - a[1].count);
+    if (!src.length) { $("fixList").innerHTML = '<p class="hint">Nothing to fix: this song has no sheet details.</p>'; }
+    else {
+      const opts = (sel) => ['<option value="">(ignore)</option>'].concat(DL.ROLES.map((r) =>
+        `<option value="${r}" ${r === sel ? "selected" : ""}>${DL.ROLE_LABELS[r]}</option>`)).join("");
+      $("fixList").innerHTML = '<span class="h">On the sheet</span><span class="h">notes</span><span class="h">plays</span>' +
+        src.map(([label, info]) => {
+          const cur = label in remap ? remap[label] : info.auto;
+          return `<span class="lbl">${esc(label)}</span><span class="cnt">${info.count}</span>
+            <select data-label="${esc(label)}" data-auto="${esc(info.auto)}" class="${cur !== info.auto ? "changed" : ""}">${opts(cur)}</select>`;
+        }).join("");
+    }
+    $("fixDialog").classList.remove("hidden");
+  }
+  $("fixList").addEventListener("change", (e) => {
+    const sel = e.target.closest("select"); if (sel) sel.classList.toggle("changed", sel.value !== sel.dataset.auto);
+  });
+  $("fixCancel").onclick = () => $("fixDialog").classList.add("hidden");
+  $("fixReset").onclick = () => document.querySelectorAll("#fixList select").forEach((s) => { s.value = s.dataset.auto; s.classList.remove("changed"); });
+  $("fixSave").onclick = async () => {
+    const out = {};
+    document.querySelectorAll("#fixList select").forEach((s) => { if (s.value !== s.dataset.auto) out[s.dataset.label] = s.value; });
+    try {
+      await api("/api/song/" + encodeURIComponent(fixId) + "/remap", {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(out) });
+      $("fixDialog").classList.add("hidden");
+      loadLibrary();
+    } catch (e) { $("fixMsg").textContent = "Couldn't save: " + e.message; }
+  };
   $("btnFolder").addEventListener("click", async () => {
     const r = await api("/api/open-folder", { method: "POST" });
     if (!r.ok) alert("Songs folder: " + r.path);

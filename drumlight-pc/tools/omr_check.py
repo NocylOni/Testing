@@ -43,6 +43,7 @@ def main(argv=None):
     ap.add_argument("sheet")
     ap.add_argument("truth")
     ap.add_argument("--min-recall", type=float, default=0.6)
+    ap.add_argument("--remap", help='JSON {"sheet label": "role"} to apply, as the Fix drums screen does')
     ap.add_argument("--keep", help="copy Audiveris' output (MusicXML, log) to this folder")
     a = ap.parse_args(argv)
 
@@ -54,6 +55,9 @@ def main(argv=None):
         shutil.copy(a.sheet, os.path.join(d, "Check.pdf"))
         open(os.path.join(d, "Check.mp3"), "wb").close()
         lib = Library(d)
+        if a.remap:
+            import json
+            lib.set_remap("Check", json.loads(a.remap))
         res = lib.convert("Check")
         log = os.path.join(lib.work, "Check.omr.log")
         if os.path.exists(log):
@@ -77,6 +81,9 @@ def main(argv=None):
     print("recall %.1f%%   precision %.1f%%   extra notes %d" % (100 * recall, 100 * precision, extra))
     for (want, saw), n in conf.most_common(8):
         print("  %-8s read as %-8s x%d" % (want, saw, n))
+    print("what the sheet reader reported (label -> role, count):")
+    for label, info in sorted(res.get("sources", {}).items(), key=lambda kv: -kv[1]["count"]):
+        print("  %-45s %-8s x%d" % (label, info["role"] or "(ignored)", info["count"]))
     for w in res.get("warnings", [])[:10]:
         print("  warning:", w)
     return 0 if recall >= a.min_recall else 1
