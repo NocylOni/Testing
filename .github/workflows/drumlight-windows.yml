@@ -63,6 +63,18 @@ jobs:
           echo "AUDIVERIS=$exe" >> "$GITHUB_ENV"
       - name: Read the PDF and grade it
         run: xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.6 --keep omr-output
+      - name: Show the start of Audiveris' MusicXML
+        if: always()
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          for f in glob.glob("omr-output/**/*.mxl", recursive=True):
+              z = zipfile.ZipFile(f)
+              for n in z.namelist():
+                  if n.endswith(".xml") and not n.startswith("META-INF"):
+                      print("=====", f, n)
+                      print("\n".join(z.read(n).decode("utf-8", "replace").splitlines()[:400]))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
