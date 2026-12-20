@@ -199,3 +199,50 @@ def test_no_drums_raises(tmp_path):
            '<duration>4</duration></note></measure></part></score-partwise>')
     with pytest.raises(ValueError):
         musicxml.parse(write(tmp_path, xml))
+
+
+def parse_string(xml, tmp_path=None):
+    import tempfile
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "s.musicxml")
+    with open(p, "w") as f:
+        f.write(xml)
+    return musicxml.parse(p)
+
+
+class TestAudiverisStyle:
+    """Audiveris 5.11 numbers <midi-unpitched> as the plain GM key (46 = open
+    hi-hat), unlike the spec's GM+1. Instrument names must win."""
+
+    def test_names_beat_numbers(self):
+        insts = [("I36", "Bass_Drum_1", 36), ("I38", "Acoustic_Snare", 38),
+                 ("I46", "Open_Hi_Hat", 46), ("I42", "Closed_Hi_Hat", 42),
+                 ("I48", "Hi_Mid_Tom", 48), ("I45", "Low_Tom", 45)]
+        part_list = "".join('<score-instrument id="P1-%s"><instrument-name>%s</instrument-name></score-instrument>'
+                            % (i, n) for i, n, _ in insts)
+        part_list += "".join('<midi-instrument id="P1-%s"><midi-channel>10</midi-channel>'
+                             '<midi-unpitched>%d</midi-unpitched></midi-instrument>' % (i, m) for i, _, m in insts)
+        # positions deliberately misleading (as Audiveris reported hi-hats at E5)
+        notes = "".join(
+            '<note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched>'
+            '<duration>1</duration><instrument id="P1-%s"/><voice>1</voice><type>quarter</type></note>' % i
+            for i, _, _ in insts[:4])
+        notes += ('<note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched>'
+                  '<duration>1</duration><instrument id="P1-I48"/><voice>1</voice><type>quarter</type></note>'
+                  '<note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched>'
+                  '<duration>1</duration><instrument id="P1-I45"/><voice>1</voice><type>quarter</type></note>')
+        xml = ('<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Voice</part-name>%s'
+               '</score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions>'
+               '<time><beats>6</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef>'
+               '</attributes>%s</measure></part></score-partwise>' % (part_list, notes))
+        sc = parse_string(xml)
+        assert [n.role for n in sc.notes] == ["kick", "snare", "hihat", "hihat", "tom1", "tom2"]
+
+    def test_spec_numbering_without_names(self):
+        xml = ('<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Drums</part-name>'
+               '<midi-instrument id="P1-X"><midi-unpitched>52</midi-unpitched></midi-instrument>'
+               '</score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions>'
+               '<clef><sign>percussion</sign></clef></attributes>'
+               '<note><unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched>'
+               '<duration>4</duration><instrument id="P1-X"/><type>whole</type></note></measure></part></score-partwise>')
+        assert parse_string(xml).notes[0].role == "ride"   # 52 = GM 51 + 1

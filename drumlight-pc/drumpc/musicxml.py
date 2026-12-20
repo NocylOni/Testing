@@ -15,6 +15,7 @@ MuseScore, Guitar Pro, Sibelius, Finale etc. export directly. Handles:
 from __future__ import annotations
 
 import io
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
@@ -138,13 +139,50 @@ def _choose_part(root):
     return best, names.get(best.get("id"), "")
 
 
+# Instrument names -> role. Checked in order; first match wins.
+_NAME_RULES = [
+    (("pedal hi", "foot hi", "hi hat pedal", "hi hat foot", "hh pedal"), "hhpedal"),
+    (("hi hat", " hh "), "hihat"),
+    (("crash 2", "crash cymbal 2", "china", "chinese", "splash"), "crash2"),
+    (("crash",), "crash"),
+    (("ride",), "ride"),
+    (("bass drum", "kick"), "kick"),
+    (("snare", "side stick", "rimshot", "cross stick", "clap"), "snare"),
+    # GM: 41/43 floor toms, 45/47 low + low-mid, 48/50 hi-mid + high
+    (("floor tom", "tom 3"), "tom3"),
+    (("hi mid", "high mid", "high tom", "hi tom", "tom 1"), "tom1"),
+    (("low tom", "low mid", "mid tom", "tom 2"), "tom2"),
+    (("tom",), "tom1"),
+]
+
+
+def role_from_name(name):
+    n = " " + re.sub(r"[_\-]+", " ", (name or "").lower()) + " "
+    n = n.replace("hihat", "hi hat")
+    for keys, role in _NAME_RULES:
+        if any(k in n for k in keys):
+            return role
+    return None
+
+
 def _instrument_roles(root, part_id):
-    """score-instrument id -> role, from <midi-unpitched> (GM key + 1)."""
+    """score-instrument id -> role.
+
+    The instrument *name* decides when it's a drum name we know: it can't be
+    off by one. Otherwise <midi-unpitched>, which the MusicXML spec numbers
+    1-128 (GM key + 1, as MuseScore writes it). Audiveris numbers it as the
+    plain GM key, so its names (e.g. "Open_Hi_Hat" with 46) come first."""
     roles = {}
     for sp in root.iter("score-part"):
         if sp.get("id") != part_id:
             continue
+        for si in sp.iter("score-instrument"):
+            role = role_from_name(_text(si, "instrument-name"))
+            if role:
+                roles[si.get("id")] = role
         for mi in sp.iter("midi-instrument"):
+            if mi.get("id") in roles:
+                continue
             un = _text(mi, "midi-unpitched")
             if un and un.isdigit():
                 role = GM_DRUMS.get(int(un) - 1)
