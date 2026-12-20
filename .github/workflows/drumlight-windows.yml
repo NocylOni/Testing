@@ -73,7 +73,9 @@ jobs:
               for n in z.namelist():
                   if n.endswith(".xml") and not n.startswith("META-INF"):
                       print("=====", f, n)
-                      print("\n".join(z.read(n).decode("utf-8", "replace").splitlines()[:400]))
+                      lines = z.read(n).decode("utf-8", "replace").splitlines()
+                      start = next((i for i, l in enumerate(lines) if "<measure" in l), 0)
+                      print("\n".join(l.strip() for l in lines[start:start + 700]))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
