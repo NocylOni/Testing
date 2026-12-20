@@ -43,6 +43,7 @@ def main(argv=None):
     ap.add_argument("sheet")
     ap.add_argument("truth")
     ap.add_argument("--min-recall", type=float, default=0.6)
+    ap.add_argument("--keep", help="copy Audiveris' output (MusicXML, log) to this folder")
     a = ap.parse_args(argv)
 
     truth_sc = musicxml.parse(a.truth)
@@ -59,6 +60,8 @@ def main(argv=None):
             with open(log, encoding="utf-8", errors="replace") as f:
                 tail = f.read()[-3000:]
             print("---- Audiveris log (tail) ----\n" + tail + "\n------------------------------")
+        if a.keep:
+            shutil.copytree(lib.work, a.keep, dirs_exist_ok=True)
         if res.get("error"):
             print("CONVERSION FAILED:", res["error"])
             return 1

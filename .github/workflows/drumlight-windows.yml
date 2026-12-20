@@ -62,7 +62,12 @@ jobs:
           echo "Audiveris at: $exe"
           echo "AUDIVERIS=$exe" >> "$GITHUB_ENV"
       - name: Read the PDF and grade it
-        run: xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.6
+        run: xvfb-run -a python tools/omr_check.py tests/fixtures/demo-drums.pdf "songs/DrumLight - Demo Groove.musicxml" --min-recall 0.6 --keep omr-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: omr-output
+          path: drumlight-pc/omr-output/
 
   windows-exe:
     needs: test
