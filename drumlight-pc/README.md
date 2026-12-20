@@ -59,6 +59,19 @@ from misreading; press **Sheet** to compare against the original. If a
 sheet came from software, ask for or export **MusicXML** instead: it's read
 perfectly. Musescore.com, Songsterr and Guitar Pro can export it.
 
+## Fix drums: when the sheet reader mislabels an instrument
+
+OMR mistakes are usually systematic: a whole instrument lands on the wrong
+drum, because publishers place cymbals differently on the staff. **Fix
+drums** on a song lists what the reader found ("Closed Hi Hat · x-head at
+G5, 56 notes") and which drum each one plays. Change the wrong one and the
+song converts again. One correction fixes every note of that kind.
+
+Measured on a typeset test sheet (`tests/fixtures/demo-drums.pdf`, 209
+notes) with Audiveris 5.11: 207 notes found, 72% on the right drum
+straight away. The ride was read as a hi-hat. After one Fix drums change
+(Closed Hi Hat → Ride), 98% were right. Real-world sheets will vary.
+
 ## Sync: lining the sheet up with the recording
 
 A sheet says *which beat*, not *which second of your MP3*. Recordings have
