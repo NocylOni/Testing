@@ -104,6 +104,14 @@ No kit? Keyboard: **Q W E R T Y** = upper pads, **F/J** = big pads,
 
 ## Playing
 
+Notes come toward you down a track and you hit them as they reach the line.
+The shapes follow drum notation: **x** = hi-hat, **circled x** = crash,
+**diamond** = ride, **round heads** = snare and toms, a **line across the
+track** = kick, a **dashed line** on the left = hi-hat pedal. Bigger and
+glowing means accented; smaller means a ghost note. **Hide kit** (or **K**)
+hides the DD-75 drawing so you only see the track. Clicking on the track
+plays the lane you click.
+
 Pick a difficulty (Easy: kick, snare and cymbals on the beat; Medium: the
 groove simplified; Hard: nearly everything; Expert: the full sheet) and a
 speed (50–100 %, pitch preserved). During play: pause, ±5 s, restart, seek

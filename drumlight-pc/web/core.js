@@ -23,15 +23,26 @@
   const PAD_ORDER = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "hhpedal", "kick"];
   // Highway lanes, left to right as the pads sit on the unit.
   const LANE_ORDER = ["p1", "p7", "p2", "hhpedal", "p3", "p4", "kick", "p5", "p8", "p6"];
+  // The falling-notes track: hand pads in the order a drummer reads a kit
+  // (cymbal, hi-hat, snare, toms, ride, cymbal). Pedals aren't lanes: the kick
+  // is a line across the track, the hi-hat pedal a dash under the hi-hat side.
+  const TRACK_LANES = ["p1", "p2", "p7", "p3", "p4", "p5", "p8", "p6"];
 
   const DEFAULT_ROLE_TO_PAD = {
     crash: "p1", hihat: "p2", tom1: "p3", tom2: "p4", tom3: "p5",
     crash2: "p6", snare: "p7", ride: "p8", hhpedal: "hhpedal", kick: "kick",
   };
+  // Calm palette: metals warm (gold/brass), skins cool (pale to deep blue).
   const ROLE_COLORS = {
-    kick: "#ff8c1a", snare: "#f2333f", hihat: "#ffd933", hhpedal: "#d9b34d",
-    crash: "#40d966", crash2: "#4cf2bf", ride: "#4099ff", tom1: "#bf66ff",
-    tom2: "#8c59f2", tom3: "#664dd9",
+    kick: "#e08a4f", snare: "#ece7df", hihat: "#e6c35c", hhpedal: "#bfa25a",
+    crash: "#f0a860", crash2: "#e9c48f", ride: "#8fcfc0", tom1: "#8fb8e8",
+    tom2: "#6f97d6", tom3: "#5a78b8",
+  };
+  // Note symbols, after drum notation: x for hi-hat, circled x for crashes,
+  // diamond for ride, round heads for snare and toms, a bar for pedals.
+  const ROLE_SHAPES = {
+    kick: "bar", hhpedal: "dash", snare: "snare", tom1: "head", tom2: "head", tom3: "head",
+    hihat: "x", crash: "xcircle", crash2: "xcircle", ride: "diamond",
   };
   const ROLE_LABELS = {
     kick: "KICK", snare: "SNARE", hihat: "HI-HAT", hhpedal: "HH PEDAL", crash: "CRASH",
@@ -304,7 +315,7 @@
   }
 
   const api = {
-    ROLES, DIFFICULTIES, PADS, PAD_ORDER, LANE_ORDER, DEFAULT_ROLE_TO_PAD, ROLE_COLORS, ROLE_LABELS, GM,
+    ROLES, DIFFICULTIES, PADS, PAD_ORDER, LANE_ORDER, TRACK_LANES, DEFAULT_ROLE_TO_PAD, ROLE_COLORS, ROLE_SHAPES, ROLE_LABELS, GM,
     padForMidi, padForRole, parseMidi, Judge, SongClock, WINDOWS, multiplierFor,
     onsetEnvelopes, estimateBpm, autoSync, stretchCandidates,
   };

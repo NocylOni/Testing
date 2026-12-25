@@ -11,6 +11,7 @@
   const DEFAULTS = {
     roleToPad: {}, midiMap: {}, latencyMs: 0, velMin: 4, lookahead: 1.8,
     windows: "normal", strict: false, speed: 1, guide: false, lastDiff: "medium",
+    showKit: true, laneLabels: true,
   };
   const settings = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("dl.settings") || "{}"));
   const saveSettings = () => localStorage.setItem("dl.settings", JSON.stringify(settings));
@@ -97,6 +98,7 @@
     }
     if (view === "play") {
       if (e.code === "KeyP" || e.code === "Escape") { e.preventDefault(); game && game.toggle(); }
+      if (e.code === "KeyK") { e.preventDefault(); settings.showKit = !settings.showKit; saveSettings(); applyKitVisibility(); }
       if (e.code === "ArrowLeft") { e.preventDefault(); game && game.seekBy(-5); }
       if (e.code === "ArrowRight") { e.preventDefault(); game && game.seekBy(5); }
     }
@@ -408,6 +410,186 @@
     };
   }
 
+  // ================================================================ falling-notes track
+  /** Perspective: z = seconds ahead / lookahead (0 at the hit line, 1 far away). */
+  function trackGeom(w, h) {
+    const hitY = h * 0.83, farY = h * 0.05;
+    const nearW = Math.min(w * 0.94, h * 1.25), K = 1.7, sFar = 1 / (1 + K);
+    return {
+      hitY, farY, nearW, cx: w / 2, K, sFar,
+      at(z) {                    // -> {y, s} where s scales sizes and widths
+        const s = 1 / (1 + K * Math.max(z, -0.15));
+        return { y: hitY - (hitY - farY) * (1 - s) / (1 - sFar), s };
+      },
+      laneX(i, s) { return this.cx + ((i + 0.5) / DL.TRACK_LANES.length - 0.5) * this.nearW * s; },
+    };
+  }
+  function laneOfPad(pad) { return DL.TRACK_LANES.indexOf(pad); }
+
+  /** One note symbol centred at (x, y). r = size; style: {ghost, accent, alpha, receptor}. */
+  function drawSymbol(g, shape, x, y, r, col, dpr, o = {}) {
+    g.save();
+    g.globalAlpha = o.alpha === undefined ? 1 : o.alpha;
+    g.strokeStyle = col; g.fillStyle = col;
+    g.lineCap = "round"; g.lineJoin = "round";
+    const lw = Math.max(1.5 * dpr, r * 0.22);
+    g.lineWidth = lw;
+    const hollow = o.ghost || o.receptor;
+    if (o.accent && !o.receptor) { g.shadowColor = col; g.shadowBlur = r * 0.9; }
+    switch (shape) {
+      case "x":
+        g.beginPath(); g.moveTo(x - r * 0.7, y - r * 0.7); g.lineTo(x + r * 0.7, y + r * 0.7);
+        g.moveTo(x + r * 0.7, y - r * 0.7); g.lineTo(x - r * 0.7, y + r * 0.7); g.stroke();
+        break;
+      case "xcircle":
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+        g.lineWidth = lw * 0.8;
+        g.beginPath(); g.moveTo(x - r * 0.55, y - r * 0.55); g.lineTo(x + r * 0.55, y + r * 0.55);
+        g.moveTo(x + r * 0.55, y - r * 0.55); g.lineTo(x - r * 0.55, y + r * 0.55); g.stroke();
+        break;
+      case "diamond":
+        g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.85, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.85, y); g.closePath();
+        if (hollow) g.stroke(); else { g.globalAlpha *= 0.9; g.fill(); }
+        break;
+      case "snare":
+        g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2);
+        if (hollow) g.stroke(); else {
+          g.fill(); g.shadowBlur = 0;
+          g.strokeStyle = "rgba(0,0,0,.22)"; g.lineWidth = lw * 0.45;      // a rim, like a drum head
+          g.beginPath(); g.ellipse(x, y, r * 0.62, r * 0.5, 0, 0, Math.PI * 2); g.stroke();
+        }
+        break;
+      case "head":
+        g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2);
+        if (hollow) g.stroke(); else g.fill();
+        break;
+      default: break;
+    }
+    g.restore();
+  }
+
+  /** The whole track. Returns kit glow info {pad: {...}} for the side drawing. */
+  function drawTrack(g, w, h, dpr, game, t, look, nowMs) {
+    g.clearRect(0, 0, w, h);
+    const G = trackGeom(w, h), L = DL.TRACK_LANES.length;
+    const far = G.at(1), near = G.at(0), bottom = G.at(-0.12);
+    // track surface: a trapezoid fading into the distance
+    const grad = g.createLinearGradient(0, far.y, 0, h);
+    grad.addColorStop(0, "rgba(28,28,36,0)"); grad.addColorStop(0.35, "rgba(28,28,36,.75)"); grad.addColorStop(1, "rgba(22,22,28,1)");
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(G.cx - G.nearW * far.s / 2, far.y); g.lineTo(G.cx + G.nearW * far.s / 2, far.y);
+    g.lineTo(G.cx + G.nearW * bottom.s / 2, bottom.y); g.lineTo(G.cx - G.nearW * bottom.s / 2, bottom.y);
+    g.closePath(); g.fill();
+    // lane guides converge toward the horizon
+    for (let i = 0; i <= L; i++) {
+      const u = i / L - 0.5;
+      const lg = g.createLinearGradient(0, far.y, 0, near.y);
+      lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(1, "rgba(255,255,255,.07)");
+      g.strokeStyle = lg; g.lineWidth = 1 * dpr;
+      g.beginPath(); g.moveTo(G.cx + u * G.nearW * far.s, far.y); g.lineTo(G.cx + u * G.nearW * bottom.s, bottom.y); g.stroke();
+    }
+    // bar lines: soft rungs that come toward you with the music
+    const sy = game.syncInfo;
+    for (const m of game.chart.measures || []) {
+      const z = (sy.offset + m * sy.stretch - t) / look;
+      if (z < -0.05 || z > 1) continue;
+      const p = G.at(z);
+      g.strokeStyle = `rgba(255,255,255,${0.10 * (1 - z)})`; g.lineWidth = 1.5 * dpr * p.s;
+      g.beginPath(); g.moveTo(G.cx - G.nearW * p.s / 2, p.y); g.lineTo(G.cx + G.nearW * p.s / 2, p.y); g.stroke();
+    }
+    // hit line + receptors (ghost outlines of each lane's symbol)
+    const laneW = G.nearW / L;
+    g.strokeStyle = "rgba(255,255,255,.22)"; g.lineWidth = 2 * dpr;
+    g.beginPath(); g.moveTo(G.cx - G.nearW / 2, G.hitY); g.lineTo(G.cx + G.nearW / 2, G.hitY); g.stroke();
+    const kickFlash = game.flash.kick || 0;
+    if (kickFlash) {
+      g.fillStyle = DL.ROLE_COLORS.kick; g.globalAlpha = kickFlash * 0.5;
+      g.fillRect(G.cx - G.nearW / 2, G.hitY - 3 * dpr, G.nearW, 6 * dpr); g.globalAlpha = 1;
+    }
+    DL.TRACK_LANES.forEach((pad, i) => {
+      const role = roleOfPad(pad); if (!role) return;
+      const x = G.laneX(i, 1), r = laneW * 0.3, f = game.flash[pad] || 0;
+      drawSymbol(g, DL.ROLE_SHAPES[role], x, G.hitY, r, DL.ROLE_COLORS[role], dpr, { receptor: true, alpha: 0.28 + 0.6 * f });
+      if (f > 0.05) {                     // a soft ring when you hit the pad
+        g.strokeStyle = DL.ROLE_COLORS[role]; g.globalAlpha = f * 0.6; g.lineWidth = 2 * dpr;
+        g.beginPath(); g.arc(x, G.hitY, r * (1.2 + (1 - f) * 0.8), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      }
+      if (settings.laneLabels !== false) {
+        g.fillStyle = "rgba(255,255,255,.32)"; g.font = `${Math.max(9, laneW * 0.11)}px Segoe UI, sans-serif`;
+        g.textAlign = "center"; g.fillText(DL.ROLE_LABELS[role], x, G.hitY + laneW * 0.62);
+      }
+    });
+    // notes, far to near so near ones draw on top
+    const notes = game.notes, J = game.judge;
+    const lo = DL_lower(notes, t - 0.25), hiT = t + look;
+    let hiIdx = lo; while (hiIdx < notes.length && notes[hiIdx].t <= hiT) hiIdx++;
+    const glow = {};
+    for (let i = hiIdx - 1; i >= lo; i--) {
+      const n = notes[i], res = J.result[i];
+      if (res && res !== "miss") continue;
+      const z = (n.t - t) / look, p = G.at(z);
+      const fade = Math.min(1, (1 - z) * 4) * (res === "miss" ? 0.3 : 1) * (z < 0 ? Math.max(0, 1 + z * 6) : 1);
+      const col = res === "miss" ? "#777" : DL.ROLE_COLORS[n.role];
+      const opt = { alpha: fade, ghost: n.vel <= 60, accent: n.vel >= 110 };
+      if (n.pad === "kick") {
+        const half = G.nearW * p.s / 2, th = Math.max(2, 5 * dpr * p.s);
+        g.save(); g.globalAlpha = fade * 0.85; g.fillStyle = col;
+        if (opt.accent) { g.shadowColor = col; g.shadowBlur = 10 * dpr; }
+        roundRect(g, G.cx - half, p.y - th / 2, half * 2, th, th / 2); g.fill(); g.restore();
+      } else if (n.pad === "hhpedal") {
+        const x0 = G.laneX(0, p.s) - laneW * p.s * 0.35, x1 = G.laneX(1, p.s) + laneW * p.s * 0.35;
+        g.save(); g.globalAlpha = fade * 0.8; g.strokeStyle = col; g.lineWidth = Math.max(1.5, 3 * dpr * p.s);
+        g.setLineDash([6 * dpr * p.s, 4 * dpr * p.s]); g.lineCap = "round";
+        g.beginPath(); g.moveTo(x0, p.y); g.lineTo(x1, p.y); g.stroke(); g.restore();
+      } else {
+        const li = laneOfPad(n.pad); if (li < 0) continue;
+        const r = laneW * 0.3 * p.s * (opt.accent ? 1.12 : opt.ghost ? 0.78 : 1);
+        drawSymbol(g, DL.ROLE_SHAPES[n.role], G.laneX(li, p.s), p.y, r, col, dpr, opt);
+      }
+      // side drawing: the next note on each pad
+      if (!res && !glow[n.pad] && z >= 0 && n.t - t < 1.2) {
+        const a = (n.t - t) / 1.2;
+        glow[n.pad] = { glow: 0.25 + 0.75 * (1 - a), color: DL.ROLE_COLORS[n.role], approach: a };
+      }
+    }
+    // hits: a short bloom at the receptor
+    game.hitFx = game.hitFx.filter((f) => nowMs - f.at < 300);
+    for (const f of game.hitFx) {
+      const n = notes[f.i], k = (nowMs - f.at) / 300, col = DL.ROLE_COLORS[n.role];
+      g.save(); g.globalAlpha = (1 - k) * 0.7; g.strokeStyle = col; g.lineWidth = 2 * dpr * (1 - k) + 1;
+      if (n.pad === "kick" || n.pad === "hhpedal") {
+        g.fillStyle = col; g.globalAlpha = (1 - k) * 0.35;
+        g.fillRect(G.cx - G.nearW / 2, G.hitY - 10 * dpr * (1 - k), G.nearW, 20 * dpr * (1 - k));
+      } else {
+        const li = laneOfPad(n.pad);
+        if (li >= 0) { g.beginPath(); g.arc(G.laneX(li, 1), G.hitY, laneW * (0.32 + 0.35 * k), 0, Math.PI * 2); g.stroke(); }
+      }
+      g.restore();
+    }
+    // judgement words float up from the hit line
+    const age = nowMs - game.lastJudge.at;
+    if (game.lastJudge.text && age < 600) {
+      g.save(); g.globalAlpha = 1 - age / 600; g.fillStyle = game.lastJudge.color;
+      g.font = `600 ${Math.max(14, laneW * 0.24)}px Segoe UI, sans-serif`; g.textAlign = "center";
+      g.fillText(game.lastJudge.text, G.cx, G.hitY - laneW * 0.9 - age * 0.04 * dpr); g.restore();
+    }
+    if (J.combo >= 10) {
+      g.fillStyle = "rgba(255,255,255,.35)"; g.font = `600 ${Math.max(12, laneW * 0.16)}px Segoe UI, sans-serif`;
+      g.textAlign = "center"; g.fillText(J.combo + " combo · x" + J.multiplier, G.cx, G.hitY - laneW * 1.5);
+    }
+    return glow;
+  }
+  /** Lane under a click on the track (for mouse play when the kit is hidden). */
+  function padAtTrack(cv, ev) {
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const x = (ev.clientX - r.left) * dpr, y = (ev.clientY - r.top) * dpr;
+    const G = trackGeom(cv.width, cv.height);
+    if (Math.abs(y - G.hitY) > G.nearW / DL.TRACK_LANES.length) return "kick";
+    const i = Math.floor(((x - G.cx) / G.nearW + 0.5) * DL.TRACK_LANES.length);
+    return DL.TRACK_LANES[i] || null;
+  }
+
   class Game {
     constructor(song, chart, sy, diff) {
       this.song = song; this.chart = chart; this.syncInfo = sy; this.diff = diff;
@@ -447,6 +629,9 @@
       $("cSeek").oninput = () => this.seek((+$("cSeek").value / 100) * this.duration);
       $("resRetry").onclick = () => this.restart();
       $("kit").onpointerdown = (e) => { const p = padAt($("kit"), e); if (p) emitPad(p, e.timeStamp, 100, "mouse"); };
+      $("highway").onpointerdown = (e) => { const p = padAtTrack($("highway"), e); if (p) emitPad(p, e.timeStamp, 100, "mouse"); };
+      $("cKit").onclick = () => { settings.showKit = !settings.showKit; saveSettings(); applyKitVisibility(); };
+      applyKitVisibility();
     }
     now() { return this.clock.time(); }
     play() {
@@ -532,59 +717,8 @@
       const t = this.now(), look = settings.lookahead;
       // ---- highway
       const cv = $("highway"), { w, h, dpr } = fitCanvas(cv), g = cv.getContext("2d");
-      g.clearRect(0, 0, w, h);
-      const lanes = DL.LANE_ORDER, lw = w / lanes.length, hitY = h * 0.86;
-      for (let i = 0; i < lanes.length; i++) {
-        const role = roleOfPad(lanes[i]);
-        g.fillStyle = i % 2 ? "#0f0f13" : "#121217"; g.fillRect(i * lw, 0, lw, h);
-        g.fillStyle = (role && DL.ROLE_COLORS[role]) || "#666";
-        g.globalAlpha = 0.25 + 0.75 * (this.flash[lanes[i]] || 0);
-        g.fillRect(i * lw + 3, hitY - 4 * dpr, lw - 6, 8 * dpr);
-        g.globalAlpha = 1;
-        g.fillStyle = "#888"; g.font = `${10 * dpr}px Segoe UI, sans-serif`; g.textAlign = "center";
-        g.fillText(role ? DL.ROLE_LABELS[role] : "", (i + 0.5) * lw, h - 8 * dpr);
-      }
-      g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(0, hitY - 1 * dpr, w, 2 * dpr);
-      // bar lines
-      if (this.chart.measures) {
-        g.strokeStyle = "#2a2a33"; g.lineWidth = 1 * dpr;
-        for (const m of this.chart.measures) {
-          const T = this.syncInfo.offset + m * this.syncInfo.stretch, y = hitY - ((T - t) / look) * hitY;
-          if (y < 0 || y > h) continue;
-          g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
-        }
-      }
-      const laneIx = {}; lanes.forEach((p, i) => (laneIx[p] = i));
-      const lo = DL_lower(this.notes, t - 0.3), hiT = t + look;
-      const glow = {};
-      for (let i = lo; i < this.notes.length && this.notes[i].t <= hiT; i++) {
-        const n = this.notes[i], res = this.judge.result[i];
-        if (res && res !== "miss") continue;
-        const li = laneIx[n.pad]; if (li === undefined) continue;
-        const y = hitY - ((n.t - t) / look) * hitY;
-        const col = DL.ROLE_COLORS[n.role];
-        g.globalAlpha = res === "miss" ? 0.25 : 1;
-        g.fillStyle = col;
-        const nh = (DL.PADS[n.pad].pedal ? 7 : 12) * dpr;
-        roundRect(g, li * lw + 4, y - nh / 2, lw - 8, nh, 4 * dpr); g.fill();
-        if (n.vel >= 110) { g.strokeStyle = "#fff"; g.lineWidth = 2 * dpr; g.stroke(); }
-        g.globalAlpha = 1;
-        // kit glow: the next note on each pad within the lookahead
-        if (!res && !glow[n.pad]) {
-          const a = Math.max(0, (n.t - t) / Math.min(look, 1.2));
-          if (a <= 1) glow[n.pad] = { glow: 0.25 + 0.75 * (1 - a), color: col, approach: a };
-        }
-      }
-      // hit sparks
       const nowMs = performance.now();
-      this.hitFx = this.hitFx.filter((f) => nowMs - f.at < 250);
-      for (const f of this.hitFx) {
-        const n = this.notes[f.i], li = laneIx[n.pad]; if (li === undefined) continue;
-        const k = (nowMs - f.at) / 250;
-        g.globalAlpha = 1 - k; g.fillStyle = "#fff";
-        g.fillRect(li * lw + 4 - k * 10, hitY - 8 * dpr - k * 10, lw - 8 + k * 20, 16 * dpr + k * 20);
-        g.globalAlpha = 1;
-      }
+      const glow = drawTrack(g, w, h, dpr, this, t, look, nowMs);
       if (t < 0) {
         g.fillStyle = "#fff"; g.font = `700 ${60 * dpr}px Segoe UI, sans-serif`; g.textAlign = "center";
         g.fillText(String(Math.ceil(-t)), w / 2, h / 2);
@@ -601,11 +735,9 @@
         st[p] = Object.assign({ flash: f * 0.6 }, glow[p] || {});
         this.flash[p] = Math.max(0, f - 0.08);
       }
-      drawKit($("kit"), st);
+      if (settings.showKit) drawKit($("kit"), st);
       // ---- HUD
-      const J = this.judge, age = nowMs - this.lastJudge.at;
-      $("hudJudge").textContent = age < 450 ? this.lastJudge.text : "";
-      $("hudJudge").style.color = this.lastJudge.color;
+      const J = this.judge;
       $("hudScore").textContent = `${J.score.toLocaleString()}  ·  combo ${J.combo}  ·  x${J.multiplier}  ·  ${(J.accuracy * 100).toFixed(0)}%`;
       $("cTime").textContent = fmt(t) + " / " + fmt(this.duration);
       if (document.activeElement !== $("cSeek")) $("cSeek").value = String(Math.max(0, (t / this.duration) * 100));
@@ -639,6 +771,12 @@
       input.listeners.delete(this.onPad);
       this.audio.pause(); this.audio.removeAttribute("src"); this.audio.load();
     }
+  }
+  function applyKitVisibility() {
+    $("kit").classList.toggle("hidden", !settings.showKit);
+    $("stage").classList.toggle("solo", !settings.showKit);
+    $("cKit").textContent = settings.showKit ? "Hide kit" : "Show kit";
+    $("cKit").setAttribute("aria-pressed", String(!settings.showKit));
   }
   function DL_lower(notes, t) {
     let lo = 0, hi = notes.length;
@@ -865,6 +1003,8 @@
     bindRange("setLook", "lookahead", "vLook", (v) => (+v).toFixed(1));
     $("setWin").value = settings.windows; $("setWin").onchange = () => { settings.windows = $("setWin").value; saveSettings(); };
     $("setStrict").checked = settings.strict; $("setStrict").onchange = () => { settings.strict = $("setStrict").checked; saveSettings(); };
+    $("setShowKit").checked = settings.showKit; $("setShowKit").onchange = () => { settings.showKit = $("setShowKit").checked; saveSettings(); };
+    $("setLabels").checked = settings.laneLabels; $("setLabels").onchange = () => { settings.laneLabels = $("setLabels").checked; saveSettings(); };
     try {
       status = await api("/api/status");
       $("setOmrPath").value = status.audiveris_path || "";

@@ -76,7 +76,8 @@ button:disabled { opacity: .45; cursor: default; }
 #hudTitle { flex: 1; color: var(--dim); }
 .judge { min-width: 130px; text-align: center; font-weight: 700; font-size: 24px; }
 #stage { flex: 1; display: flex; gap: 10px; min-height: 0; }
-#highway { flex: 1.15; min-width: 0; background: #08080a; border-radius: 10px; }
+#highway { flex: 1.15; min-width: 0; background: radial-gradient(ellipse at 50% 100%, #15151b 0%, #08080a 70%); border-radius: 10px; touch-action: none; }
+#stage.solo #highway { flex: 1; }
 #kit { flex: 1; min-width: 0; }
 #controls { display: flex; gap: 6px; align-items: center; }
 #cSeek { flex: 1; }

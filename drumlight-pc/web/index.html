@@ -114,6 +114,7 @@
     </select>
     <input id="cSeek" type="range" min="0" max="100" step="0.1" value="0">
     <span id="cTime">0:00</span>
+    <button id="cKit" title="Show or hide the drawing of the DD-75 (K)">Hide kit</button>
   </div>
   <div id="results" class="overlay hidden">
     <div class="card center">
@@ -200,6 +201,11 @@
     <label class="chk"><input id="setStrict" type="checkbox"> Extra hits break the combo</label>
   </section>
   <section>
+    <h2>Look</h2>
+    <label class="chk"><input id="setShowKit" type="checkbox"> Show the drum kit next to the notes</label>
+    <label class="chk"><input id="setLabels" type="checkbox"> Drum names under the hit line</label>
+  </section>
+  <section>
     <h2>Reading PDF sheets (Audiveris)</h2>
     <p id="setOmr" class="hint"></p>
     <label>Path to Audiveris.exe (leave empty to auto-detect)
@@ -209,7 +215,7 @@
   <section>
     <h2>Keyboard (no kit needed)</h2>
     <p class="hint mono">Q W E R T Y = six upper pads · F / J = big left / right · V = hi-hat pedal ·
-      Space = kick · P = pause · ← / → = 5 s back / forward. Mouse clicks on the drawn pads work too.</p>
+      Space = kick · P = pause · K = show/hide kit · ← / → = 5 s back / forward. Mouse clicks on the drawn pads work too.</p>
   </section>
 </main>
 
